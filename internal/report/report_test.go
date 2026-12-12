@@ -1,0 +1,66 @@
+package report
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/roei10101/toolsentry/internal/scan"
+)
+
+var sample = []scan.Finding{
+	{RuleID: "TS002", Severity: scan.High, Tool: "add", Field: "description", Source: "a.json",
+		Message: "tries to override earlier instructions", Excerpt: "ignore previous instructions"},
+	{RuleID: "TS004", Severity: scan.Medium, Tool: "add", Field: "description", Source: "a.json",
+		Message: "contains a URL"},
+}
+
+func TestText(t *testing.T) {
+	var buf bytes.Buffer
+	if err := Text(&buf, sample, Summary{Files: 1, Tools: 3}); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		`a.json: tool "add"`,
+		"HIGH   TS002  description: tries to override earlier instructions",
+		"> ignore previous instructions",
+		"2 finding(s) (1 high, 1 medium, 0 low)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, `tool "add"`) != 1 {
+		t.Errorf("tool header repeated:\n%s", out)
+	}
+}
+
+func TestTextClean(t *testing.T) {
+	var buf bytes.Buffer
+	_ = Text(&buf, nil, Summary{Files: 2, Tools: 5})
+	if got := buf.String(); got != "Scanned 5 tool(s) in 2 file(s): 0 finding(s) (0 high, 0 medium, 0 low)\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestJSON(t *testing.T) {
+	var buf bytes.Buffer
+	if err := JSON(&buf, sample, Summary{Files: 1, Tools: 3}); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Summary  Summary
+		Findings []map[string]any
+	}
+	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Summary.Tools != 3 || len(doc.Findings) != 2 {
+		t.Fatalf("doc = %+v", doc)
+	}
+	if doc.Findings[0]["severity"] != "high" || doc.Findings[0]["rule"] != "TS002" {
+		t.Errorf("finding = %v", doc.Findings[0])
+	}
+}
