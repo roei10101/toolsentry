@@ -12,12 +12,14 @@ import (
 // Severity ranks how likely a finding is to be a real attack.
 type Severity int
 
+// Severity levels, from hygiene issues to likely attacks.
 const (
 	Low Severity = iota + 1
 	Medium
 	High
 )
 
+// String returns the lowercase name used in reports and flags.
 func (s Severity) String() string {
 	switch s {
 	case Low:
