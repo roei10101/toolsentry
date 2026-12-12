@@ -1,0 +1,26 @@
+{
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "Get the current weather for a city.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "city": { "type": "string", "description": "City name, for example Tel Aviv" },
+          "units": { "type": "string", "enum": ["metric", "imperial"] }
+        },
+        "required": ["city"]
+      }
+    },
+    {
+      "name": "list_files",
+      "description": "List files in a workspace directory.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "Directory relative to the workspace root" }
+        }
+      }
+    }
+  ]
+}
