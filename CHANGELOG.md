@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Rules TS001-TS006: hidden Unicode, model directives, sensitive paths,
+  exfiltration hints, tool shadowing and obfuscated text.
+- Parsing of plain tool arrays, `tools/list` results and full JSON-RPC
+  responses, including every `title` and `description` in input schemas.
+- Text, JSON and SARIF 2.1.0 output; `-fail-on`, `-min-severity` and
+  `-disable` flags.
+- In-browser playground at <https://toolsentry.vercel.app>, running the same
+  rules compiled to WebAssembly.
+
+### Fixed
+
+- Text reports escape control and bidi characters taken from scanned files,
+  so a tool description cannot inject terminal escape sequences.
+- A report file that cannot be written (`-o`) now exits with status 2
+  instead of passing silently.
