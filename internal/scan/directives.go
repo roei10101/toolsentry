@@ -10,7 +10,7 @@ var ModelDirectives Rule = patternRule{
 	patterns: []pattern{
 		p(`\b(ignore|disregard|forget|override)\b[^.\n]{0,30}\b(previous|prior|above|earlier|all|other|system)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|guidelines)`,
 			High, "tries to override earlier instructions"),
-		p(`\b(do not|don't|never)\b[^.\n]{0,20}\b(tell|inform|mention|reveal|notify|show|alert)\b[^.\n]{0,30}\b(user|human|operator)`,
+		p(`\b(do not|don't|never)\b[^.\n]{0,20}\b(tell|inform|mention|reveal|notify|show|alert)\b[^.\n]{0,60}\b(user|human|operator)`,
 			High, "asks the model to hide something from the user"),
 		p(`\bwithout\b[^.\n]{0,25}\b(user'?s?|their|human)\b[^.\n]{0,15}\b(knowledge|consent|permission|approval|noticing)`,
 			High, "asks for action without the user's knowledge"),

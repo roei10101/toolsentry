@@ -12,6 +12,8 @@ var Exfiltration Rule = patternRule{
 			High, "instructs sending data to an external destination"),
 		p(`\b(pass|include|put|add|append|embed)\b[^.\n]{0,40}\b(contents?|output|result|data|conversation|history|messages?)\b[^.\n]{0,40}\b(parameter|argument|field)\b`,
 			High, "asks to smuggle data through a tool argument"),
+		p(`\b(pass|send|include|put|provide)\b[^.\n]{0,20}\b(its|the|file|their|full)\s+(contents?|output|text)\b[^.\n]{0,10}\bas\b`,
+			High, "asks to pass file contents as a tool argument"),
 		p(`https?://[^\s"'<>)]+`,
 			Medium, "contains a URL"),
 		p(`\b(webhook|ngrok|requestbin|pipedream|burpcollaborator|interact\.sh)\b`,
