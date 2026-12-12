@@ -19,9 +19,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # golangci-lint is built with a fixed Go release and cannot load
+      # export data from a newer toolchain, so lint against the go.mod
+      # version rather than "stable". There is no go.sum to cache on.
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version-file: go.mod
+          cache: false
 
       # Pinned so a new linter release cannot turn main red on its own.
       - name: golangci-lint
