@@ -129,7 +129,7 @@ display on the scanned manifest files:
     go install github.com/roei10101/toolsentry/cmd/toolsentry@latest
     toolsentry -format sarif -o toolsentry.sarif mcp/*.json
 
-- uses: github/codeql-action/upload-sarif@v3
+- uses: github/codeql-action/upload-sarif@v4
   if: always()
   with:
     sarif_file: toolsentry.sarif
