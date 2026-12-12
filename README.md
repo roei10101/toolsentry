@@ -139,6 +139,7 @@ make test    # race-enabled tests
 make lint    # gofmt + go vet
 make cover   # coverage summary
 make example # scan the poisoned example
+make web     # build the in-browser playground into web/dist
 ```
 
 Project layout:
@@ -149,7 +150,14 @@ internal/manifest/   parsing tool lists and extracting model-visible text
 internal/scan/       rule engine and the built-in rules
 internal/report/     text, JSON and SARIF renderers
 examples/            clean and poisoned manifests used in tests and CI
+web/playground/      the scanner compiled to WebAssembly, with a static page
 ```
+
+The playground runs the same rules in the browser and shows the same findings
+as `-format json`. After `make web`, serve `web/dist` with any static file
+server (`python3 -m http.server -d web/dist`). `vercel.json` deploys it as a
+static site with a strict Content-Security-Policy; nothing pasted into the page
+is sent anywhere.
 
 Adding a rule means implementing `scan.Rule` (or adding patterns to an
 existing `patternRule`), registering it in `internal/scan/rules.go` and adding
