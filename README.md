@@ -166,6 +166,9 @@ Adding a rule means implementing `scan.Rule` (or adding patterns to an
 existing `patternRule`), registering it in `internal/scan/rules.go` and adding
 positive and negative test cases.
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and [SECURITY.md](SECURITY.md)
+for reporting a vulnerability privately.
+
 ## Related work
 
 - [promptgate](https://github.com/roei10101/promptgate) - runtime gateway that
