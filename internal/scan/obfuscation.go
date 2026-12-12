@@ -23,12 +23,18 @@ var (
 // descriptions far longer than a tool needs.
 type Obfuscation struct{}
 
-func (Obfuscation) ID() string   { return "TS006" }
+// ID returns the stable rule identifier.
+func (Obfuscation) ID() string { return "TS006" }
+
+// Name returns the short rule name used in reports and -disable.
 func (Obfuscation) Name() string { return "obfuscated-text" }
+
+// Description summarizes what the rule looks for.
 func (Obfuscation) Description() string {
 	return "Whitespace padding and oversized descriptions that hide content"
 }
 
+// Check implements Rule.
 func (r Obfuscation) Check(tools []manifest.Tool) []Finding {
 	var out []Finding
 	for _, t := range tools {

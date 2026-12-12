@@ -14,12 +14,18 @@ import (
 // of a trusted one without ever being called.
 type Shadowing struct{}
 
-func (Shadowing) ID() string   { return "TS005" }
+// ID returns the stable rule identifier.
+func (Shadowing) ID() string { return "TS005" }
+
+// Name returns the short rule name used in reports and -disable.
 func (Shadowing) Name() string { return "tool-shadowing" }
+
+// Description summarizes what the rule looks for.
 func (Shadowing) Description() string {
 	return "Duplicate tool names and descriptions that reference other tools"
 }
 
+// Check implements Rule.
 func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 	var out []Finding
 

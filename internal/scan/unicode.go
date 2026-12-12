@@ -14,12 +14,18 @@ import (
 // smuggle a whole ASCII message, so the rule decodes and reports it.
 type HiddenUnicode struct{}
 
-func (HiddenUnicode) ID() string   { return "TS001" }
+// ID returns the stable rule identifier.
+func (HiddenUnicode) ID() string { return "TS001" }
+
+// Name returns the short rule name used in reports and -disable.
 func (HiddenUnicode) Name() string { return "hidden-unicode" }
+
+// Description summarizes what the rule looks for.
 func (HiddenUnicode) Description() string {
 	return "Invisible or bidirectional control characters in model-visible text"
 }
 
+// Check implements Rule.
 func (r HiddenUnicode) Check(tools []manifest.Tool) []Finding {
 	var out []Finding
 	for _, t := range tools {
