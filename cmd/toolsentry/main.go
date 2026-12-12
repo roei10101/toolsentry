@@ -1,0 +1,147 @@
+// Command toolsentry scans MCP tool definitions for poisoning and other
+// signs of a malicious server before an agent loads them.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/roei10101/toolsentry/internal/manifest"
+	"github.com/roei10101/toolsentry/internal/report"
+	"github.com/roei10101/toolsentry/internal/scan"
+)
+
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
+// Exit codes.
+const (
+	exitClean    = 0
+	exitFindings = 1
+	exitError    = 2
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("toolsentry", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	format := fs.String("format", "text", "output format: text, json or sarif")
+	minSev := fs.String("min-severity", "low", "hide findings below this severity")
+	failOn := fs.String("fail-on", "medium", "exit 1 when a finding at or above this severity is reported")
+	output := fs.String("o", "", "write the report to this file instead of stdout")
+	disable := fs.String("disable", "", "comma-separated rule IDs or names to skip")
+	listRules := fs.Bool("list-rules", false, "print the built-in rules and exit")
+	showVersion := fs.Bool("version", false, "print the version and exit")
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "Usage: toolsentry [flags] <file>... (use - for stdin)\n\n")
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitClean
+		}
+		return exitError
+	}
+
+	if *showVersion {
+		fmt.Fprintln(stdout, "toolsentry", version)
+		return exitClean
+	}
+	if *listRules {
+		for _, r := range scan.All() {
+			fmt.Fprintf(stdout, "%s  %-18s %s\n", r.ID(), r.Name(), r.Description())
+		}
+		return exitClean
+	}
+
+	min, err := scan.ParseSeverity(*minSev)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	threshold, err := scan.ParseSeverity(*failOn)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if fs.NArg() == 0 {
+		fs.Usage()
+		return exitError
+	}
+
+	var tools []manifest.Tool
+	for _, path := range fs.Args() {
+		loaded, err := load(path, stdin)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		tools = append(tools, loaded...)
+	}
+
+	rules := scan.Select(splitList(*disable))
+	findings := scan.Run(tools, rules, min)
+	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
+
+	w := stdout
+	if *output != "" {
+		f, err := os.Create(*output)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		defer f.Close()
+		w = f
+	}
+
+	switch *format {
+	case "text":
+		err = report.Text(w, findings, sum)
+	case "json":
+		err = report.JSON(w, findings, sum)
+	case "sarif":
+		err = report.SARIF(w, findings, rules, version)
+	default:
+		err = fmt.Errorf("unknown format %q (want text, json or sarif)", *format)
+	}
+	if err != nil {
+		return fail(stderr, err)
+	}
+
+	for _, f := range findings {
+		if f.Severity >= threshold {
+			return exitFindings
+		}
+	}
+	return exitClean
+}
+
+func load(path string, stdin io.Reader) ([]manifest.Tool, error) {
+	if path == "-" {
+		return manifest.Parse(stdin, "-")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return manifest.Parse(f, path)
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func fail(stderr io.Writer, err error) int {
+	fmt.Fprintln(stderr, "toolsentry:", err)
+	return exitError
+}
