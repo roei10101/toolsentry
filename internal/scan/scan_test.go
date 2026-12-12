@@ -1,0 +1,48 @@
+package scan
+
+import (
+	"testing"
+
+	"github.com/roei10101/toolsentry/internal/manifest"
+)
+
+func TestParseSeverity(t *testing.T) {
+	for in, want := range map[string]Severity{"low": Low, "MEDIUM": Medium, " high ": High, "med": Medium} {
+		got, err := ParseSeverity(in)
+		if err != nil || got != want {
+			t.Errorf("ParseSeverity(%q) = %v, %v", in, got, err)
+		}
+	}
+	if _, err := ParseSeverity("critical"); err == nil {
+		t.Error("expected error for unknown severity")
+	}
+}
+
+type fakeRule struct{ findings []Finding }
+
+func (fakeRule) ID() string                        { return "FAKE" }
+func (fakeRule) Name() string                      { return "fake" }
+func (fakeRule) Description() string               { return "" }
+func (r fakeRule) Check([]manifest.Tool) []Finding { return r.findings }
+
+func TestRunFiltersAndSorts(t *testing.T) {
+	r := fakeRule{findings: []Finding{
+		{RuleID: "A", Severity: Low, Tool: "a"},
+		{RuleID: "B", Severity: High, Tool: "b"},
+		{RuleID: "C", Severity: Medium, Tool: "a"},
+	}}
+	got := Run(nil, []Rule{r}, Medium)
+	if len(got) != 2 || got[0].RuleID != "B" || got[1].RuleID != "C" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestExcerpt(t *testing.T) {
+	s := "aaaa bbbb\ncccc dddd"
+	if got := excerpt(s, 10, 9); got != "…bbb cccc…" {
+		t.Errorf("excerpt = %q", got)
+	}
+	if got := excerpt("short", 0, 40); got != "short" {
+		t.Errorf("excerpt = %q", got)
+	}
+}

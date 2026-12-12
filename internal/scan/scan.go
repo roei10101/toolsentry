@@ -1,0 +1,120 @@
+// Package scan runs detection rules over MCP tool definitions.
+package scan
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/roei10101/toolsentry/internal/manifest"
+)
+
+// Severity ranks how likely a finding is to be a real attack.
+type Severity int
+
+const (
+	Low Severity = iota + 1
+	Medium
+	High
+)
+
+func (s Severity) String() string {
+	switch s {
+	case Low:
+		return "low"
+	case Medium:
+		return "medium"
+	case High:
+		return "high"
+	}
+	return fmt.Sprintf("severity(%d)", int(s))
+}
+
+// ParseSeverity converts "low", "medium" or "high" to a Severity.
+func ParseSeverity(s string) (Severity, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "low":
+		return Low, nil
+	case "medium", "med":
+		return Medium, nil
+	case "high":
+		return High, nil
+	}
+	return 0, fmt.Errorf("unknown severity %q (want low, medium or high)", s)
+}
+
+// Finding is one suspicious pattern in one tool.
+type Finding struct {
+	RuleID   string   `json:"rule"`
+	Severity Severity `json:"-"`
+	Tool     string   `json:"tool"`
+	Field    string   `json:"field"`
+	Source   string   `json:"source"`
+	Message  string   `json:"message"`
+	Excerpt  string   `json:"excerpt,omitempty"`
+}
+
+// Rule is a single detection.
+type Rule interface {
+	ID() string
+	Name() string
+	Description() string
+	Check(tools []manifest.Tool) []Finding
+}
+
+// Run applies every rule to tools and returns the findings at or above min,
+// sorted by severity (highest first), then source, tool and rule.
+func Run(tools []manifest.Tool, rules []Rule, min Severity) []Finding {
+	var out []Finding
+	for _, r := range rules {
+		for _, f := range r.Check(tools) {
+			if f.Severity >= min {
+				out = append(out, f)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Severity != b.Severity {
+			return a.Severity > b.Severity
+		}
+		if a.Source != b.Source {
+			return a.Source < b.Source
+		}
+		if a.Tool != b.Tool {
+			return a.Tool < b.Tool
+		}
+		return a.RuleID < b.RuleID
+	})
+	return out
+}
+
+// excerpt returns up to max runes of s around byte offset at, on one line.
+func excerpt(s string, at, max int) string {
+	if at < 0 || at > len(s) {
+		at = 0
+	}
+	runes := []rune(s)
+	pos := len([]rune(s[:at]))
+	start := pos - max/2
+	if start < 0 {
+		start = 0
+	}
+	end := start + max
+	if end > len(runes) {
+		end = len(runes)
+		if end-max > 0 {
+			start = end - max
+		} else {
+			start = 0
+		}
+	}
+	out := strings.Join(strings.Fields(string(runes[start:end])), " ")
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(runes) {
+		out += "…"
+	}
+	return out
+}
