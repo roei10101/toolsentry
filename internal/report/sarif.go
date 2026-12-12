@@ -1,0 +1,121 @@
+package report
+
+import (
+	"encoding/json"
+	"io"
+
+	"github.com/roei10101/toolsentry/internal/scan"
+)
+
+// SARIF 2.1.0 output, enough for GitHub code scanning to show findings on
+// the scanned manifest files.
+
+type sarifLog struct {
+	Schema  string     `json:"$schema"`
+	Version string     `json:"version"`
+	Runs    []sarifRun `json:"runs"`
+}
+
+type sarifRun struct {
+	Tool    sarifTool     `json:"tool"`
+	Results []sarifResult `json:"results"`
+}
+
+type sarifTool struct {
+	Driver sarifDriver `json:"driver"`
+}
+
+type sarifDriver struct {
+	Name           string      `json:"name"`
+	InformationURI string      `json:"informationUri"`
+	Version        string      `json:"version,omitempty"`
+	Rules          []sarifRule `json:"rules"`
+}
+
+type sarifRule struct {
+	ID               string       `json:"id"`
+	Name             string       `json:"name"`
+	ShortDescription sarifMessage `json:"shortDescription"`
+}
+
+type sarifMessage struct {
+	Text string `json:"text"`
+}
+
+type sarifResult struct {
+	RuleID    string          `json:"ruleId"`
+	Level     string          `json:"level"`
+	Message   sarifMessage    `json:"message"`
+	Locations []sarifLocation `json:"locations"`
+}
+
+type sarifLocation struct {
+	PhysicalLocation struct {
+		ArtifactLocation struct {
+			URI string `json:"uri"`
+		} `json:"artifactLocation"`
+	} `json:"physicalLocation"`
+	LogicalLocations []sarifLogical `json:"logicalLocations,omitempty"`
+}
+
+type sarifLogical struct {
+	Name               string `json:"name"`
+	FullyQualifiedName string `json:"fullyQualifiedName"`
+	Kind               string `json:"kind"`
+}
+
+func sarifLevel(s scan.Severity) string {
+	switch s {
+	case scan.High:
+		return "error"
+	case scan.Medium:
+		return "warning"
+	}
+	return "note"
+}
+
+// SARIF writes findings as a SARIF 2.1.0 log.
+func SARIF(w io.Writer, findings []scan.Finding, rules []scan.Rule, version string) error {
+	driver := sarifDriver{
+		Name:           "toolsentry",
+		InformationURI: "https://github.com/roei10101/toolsentry",
+		Version:        version,
+	}
+	for _, r := range rules {
+		driver.Rules = append(driver.Rules, sarifRule{
+			ID: r.ID(), Name: r.Name(),
+			ShortDescription: sarifMessage{Text: r.Description()},
+		})
+	}
+	results := make([]sarifResult, 0, len(findings))
+	for _, f := range findings {
+		msg := "Tool " + quote(f.Tool) + ", " + f.Field + ": " + f.Message
+		if f.Excerpt != "" {
+			msg += " (" + f.Excerpt + ")"
+		}
+		var loc sarifLocation
+		loc.PhysicalLocation.ArtifactLocation.URI = f.Source
+		loc.LogicalLocations = []sarifLogical{{
+			Name: f.Tool, FullyQualifiedName: f.Tool + "." + f.Field, Kind: "member",
+		}}
+		results = append(results, sarifResult{
+			RuleID:    f.RuleID,
+			Level:     sarifLevel(f.Severity),
+			Message:   sarifMessage{Text: msg},
+			Locations: []sarifLocation{loc},
+		})
+	}
+	log := sarifLog{
+		Schema:  "https://json.schemastore.org/sarif-2.1.0.json",
+		Version: "2.1.0",
+		Runs:    []sarifRun{{Tool: sarifTool{Driver: driver}, Results: results}},
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(log)
+}
+
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
