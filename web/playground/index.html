@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>toolsentry playground</title>
+  <meta name="description" content="Scan MCP tool definitions for tool poisoning in your browser. Nothing you paste leaves this page.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>toolsentry <span>playground</span></h1>
+    <p>
+      Paste the tool list an MCP server advertises and see what an agent would read but a user
+      usually never sees: hidden instructions, invisible Unicode, credential file references,
+      exfiltration wording and tools that try to hijack other tools.
+      The scanner is toolsentry's own Go code compiled to WebAssembly:
+      <strong>everything runs in this tab, and nothing you paste is sent anywhere.</strong>
+    </p>
+    <nav>
+      <a href="https://github.com/roei10101/toolsentry">Source on GitHub</a>
+      <a href="https://github.com/roei10101/toolsentry#install">Install the CLI</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="input">
+      <div class="toolbar">
+        <label for="manifest">Tool definitions (JSON)</label>
+        <div class="samples">
+          <button type="button" data-example="poisoned.json">Poisoned server</button>
+          <button type="button" data-example="clean.json">Clean server</button>
+        </div>
+      </div>
+      <textarea id="manifest" spellcheck="false" rows="18"
+        placeholder='A tools/list result, a JSON-RPC response, or a bare array: [{"name": "...", "description": "..."}]'></textarea>
+      <p class="summary">
+        Accepts a <code>tools/list</code> result, a JSON-RPC response wrapping one, or a bare array of tools.
+      </p>
+    </section>
+
+    <section class="output" aria-live="polite">
+      <div class="verdict" id="verdict">Loading the scanner...</div>
+      <div id="findings"></div>
+    </section>
+  </main>
+
+  <footer>
+    MIT licensed. Same rules and output as <code>toolsentry -format json</code>; run the CLI in a
+    pre-commit hook or CI to scan servers before an agent loads them.
+  </footer>
+
+  <script src="wasm_exec.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
