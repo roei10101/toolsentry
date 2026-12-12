@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/roei10101/toolsentry/internal/scan"
 )
@@ -26,12 +27,12 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 			if last != "" {
 				b.WriteString("\n")
 			}
-			fmt.Fprintf(&b, "%s: tool %q\n", f.Source, f.Tool)
+			fmt.Fprintf(&b, "%s: tool %q\n", printable(f.Source), f.Tool)
 			last = key
 		}
-		fmt.Fprintf(&b, "  %-6s %s  %s: %s\n", strings.ToUpper(f.Severity.String()), f.RuleID, f.Field, f.Message)
+		fmt.Fprintf(&b, "  %-6s %s  %s: %s\n", strings.ToUpper(f.Severity.String()), f.RuleID, printable(f.Field), printable(f.Message))
 		if f.Excerpt != "" {
-			fmt.Fprintf(&b, "         > %s\n", f.Excerpt)
+			fmt.Fprintf(&b, "         > %s\n", printable(f.Excerpt))
 		}
 	}
 	if len(findings) > 0 {
@@ -45,6 +46,34 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 		sum.Tools, sum.Files, len(findings), counts[scan.High], counts[scan.Medium], counts[scan.Low])
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// printable escapes control and format characters so that text taken from a
+// scanned file cannot drive the terminal: an ANSI sequence in a tool
+// description could otherwise clear the screen or rewrite earlier findings,
+// and bidi controls could reorder what the reader sees.
+func printable(s string) string {
+	if strings.IndexFunc(s, needsEscape) < 0 {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case !needsEscape(r):
+			b.WriteRune(r)
+		case r <= 0xFF:
+			fmt.Fprintf(&b, "\\x%02x", r)
+		case r <= 0xFFFF:
+			fmt.Fprintf(&b, "\\u%04x", r)
+		default:
+			fmt.Fprintf(&b, "\\U%08x", r)
+		}
+	}
+	return b.String()
+}
+
+func needsEscape(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 }
 
 type jsonFinding struct {

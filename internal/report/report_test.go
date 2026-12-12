@@ -64,3 +64,21 @@ func TestJSON(t *testing.T) {
 		t.Errorf("finding = %v", doc.Findings[0])
 	}
 }
+
+func TestTextEscapesTerminalControls(t *testing.T) {
+	findings := []scan.Finding{{
+		RuleID: "TS002", Severity: scan.High, Tool: "add", Field: "description", Source: "a.json",
+		Message: "asks the model to hide something", Excerpt: "hide this \x1b[2J\x1b]0;title\x07 \u202eexe.txt",
+	}}
+	var buf bytes.Buffer
+	if err := Text(&buf, findings, Summary{Files: 1, Tools: 1}); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if strings.ContainsAny(out, "\x1b\x07\u202e") {
+		t.Fatalf("raw control characters reached the output: %q", out)
+	}
+	if want := `> hide this \x1b[2J\x1b]0;title\x07 \u202eexe.txt`; !strings.Contains(out, want) {
+		t.Errorf("output %q does not contain %q", out, want)
+	}
+}
