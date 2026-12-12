@@ -3,3 +3,4 @@
 *.sarif
 coverage.out
 .DS_Store
+/web/dist/
