@@ -37,3 +37,18 @@ jobs:
           if ./toolsentry examples/poisoned.json; then
             echo "expected findings in poisoned.json" && exit 1
           fi
+
+  playground:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Vet the wasm build
+        run: GOOS=js GOARCH=wasm go vet ./web/...
+
+      - name: Build
+        run: make web
