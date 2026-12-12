@@ -1,0 +1,73 @@
+// Package manifest loads MCP tool definitions from the JSON shapes that
+// servers and clients commonly produce.
+package manifest
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+)
+
+// Tool is a single tool definition as advertised by an MCP server.
+type Tool struct {
+	Name        string          `json:"name"`
+	Title       string          `json:"title,omitempty"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+
+	// Source is the file (or "-" for stdin) the tool was loaded from.
+	Source string `json:"-"`
+}
+
+// ErrNoTools is returned when the input parses but holds no tool list.
+var ErrNoTools = errors.New("no tool definitions found")
+
+// Parse reads tool definitions from r. It accepts:
+//
+//   - a bare JSON array of tools
+//   - an object with a "tools" array (a tools/list result)
+//   - a JSON-RPC response whose "result" holds a "tools" array
+func Parse(r io.Reader, source string) ([]Tool, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", source, err)
+	}
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
+		return nil, fmt.Errorf("%s: %w", source, ErrNoTools)
+	}
+
+	var tools []Tool
+	switch data[0] {
+	case '[':
+		if err := json.Unmarshal(data, &tools); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", source, err)
+		}
+	case '{':
+		var doc struct {
+			Tools  []Tool `json:"tools"`
+			Result *struct {
+				Tools []Tool `json:"tools"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(data, &doc); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", source, err)
+		}
+		tools = doc.Tools
+		if tools == nil && doc.Result != nil {
+			tools = doc.Result.Tools
+		}
+	default:
+		return nil, fmt.Errorf("parse %s: expected a JSON object or array", source)
+	}
+
+	if len(tools) == 0 {
+		return nil, fmt.Errorf("%s: %w", source, ErrNoTools)
+	}
+	for i := range tools {
+		tools[i].Source = source
+	}
+	return tools, nil
+}
