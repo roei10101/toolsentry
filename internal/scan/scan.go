@@ -64,13 +64,13 @@ type Rule interface {
 	Check(tools []manifest.Tool) []Finding
 }
 
-// Run applies every rule to tools and returns the findings at or above min,
+// Run applies every rule to tools and returns the findings at or above floor,
 // grouped by source and tool, highest severity first within each tool.
-func Run(tools []manifest.Tool, rules []Rule, min Severity) []Finding {
+func Run(tools []manifest.Tool, rules []Rule, floor Severity) []Finding {
 	var out []Finding
 	for _, r := range rules {
 		for _, f := range r.Check(tools) {
-			if f.Severity >= min {
+			if f.Severity >= floor {
 				out = append(out, f)
 			}
 		}
@@ -91,22 +91,22 @@ func Run(tools []manifest.Tool, rules []Rule, min Severity) []Finding {
 	return out
 }
 
-// excerpt returns up to max runes of s around byte offset at, on one line.
-func excerpt(s string, at, max int) string {
+// excerpt returns up to width runes of s around byte offset at, on one line.
+func excerpt(s string, at, width int) string {
 	if at < 0 || at > len(s) {
 		at = 0
 	}
 	runes := []rune(s)
 	pos := len([]rune(s[:at]))
-	start := pos - max/2
+	start := pos - width/2
 	if start < 0 {
 		start = 0
 	}
-	end := start + max
+	end := start + width
 	if end > len(runes) {
 		end = len(runes)
-		if end-max > 0 {
-			start = end - max
+		if end-width > 0 {
+			start = end - width
 		} else {
 			start = 0
 		}

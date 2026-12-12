@@ -61,7 +61,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitClean
 	}
 
-	min, err := scan.ParseSeverity(*minSev)
+	floor, err := scan.ParseSeverity(*minSev)
 	if err != nil {
 		return fail(stderr, err)
 	}
@@ -76,15 +76,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	var tools []manifest.Tool
 	for _, path := range fs.Args() {
-		loaded, err := load(path, stdin)
-		if err != nil {
-			return fail(stderr, err)
+		loaded, loadErr := load(path, stdin)
+		if loadErr != nil {
+			return fail(stderr, loadErr)
 		}
 		tools = append(tools, loaded...)
 	}
 
 	rules := scan.Select(splitList(*disable))
-	findings := scan.Run(tools, rules, min)
+	findings := scan.Run(tools, rules, floor)
 	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
 
 	w := stdout
@@ -113,7 +113,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	// A report that did not reach the disk must not look like a pass in CI.
 	if outFile != nil {
-		if err := outFile.Close(); err != nil {
+		if err = outFile.Close(); err != nil {
 			return fail(stderr, err)
 		}
 	}
