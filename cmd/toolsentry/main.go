@@ -88,13 +88,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
 
 	w := stdout
+	var outFile *os.File
 	if *output != "" {
-		f, err := os.Create(*output)
+		outFile, err = os.Create(*output)
 		if err != nil {
 			return fail(stderr, err)
 		}
-		defer f.Close()
-		w = f
+		defer outFile.Close() // no-op after the checked Close below
+		w = outFile
 	}
 
 	switch *format {
@@ -109,6 +110,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if err != nil {
 		return fail(stderr, err)
+	}
+	// A report that did not reach the disk must not look like a pass in CI.
+	if outFile != nil {
+		if err := outFile.Close(); err != nil {
+			return fail(stderr, err)
+		}
 	}
 
 	for _, f := range findings {

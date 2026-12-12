@@ -108,3 +108,14 @@ func TestListRulesAndVersion(t *testing.T) {
 		t.Errorf("version output: %q", out)
 	}
 }
+
+func TestUnwritableReportIsAnError(t *testing.T) {
+	if _, err := os.Stat("/dev/full"); err != nil {
+		t.Skip("/dev/full not available")
+	}
+	path := writeFile(t, "clean.json", clean)
+	code, _, errOut := runCLI([]string{"-o", "/dev/full", path}, "")
+	if code != exitError || !strings.Contains(errOut, "toolsentry:") {
+		t.Fatalf("code=%d stderr=%q, want exit %d with an error", code, errOut, exitError)
+	}
+}
