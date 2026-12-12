@@ -7,7 +7,7 @@ import (
 )
 
 func TestParseSeverity(t *testing.T) {
-	for in, want := range map[string]Severity{"low": Low, "MEDIUM": Medium, " high ": High, "med": Medium} {
+	for in, want := range map[string]Severity{"low": Low, "MEDIUM": Medium, " high ": High, "med": Medium} { //nolint:gocritic // the padded key checks that input is trimmed
 		got, err := ParseSeverity(in)
 		if err != nil || got != want {
 			t.Errorf("ParseSeverity(%q) = %v, %v", in, got, err)

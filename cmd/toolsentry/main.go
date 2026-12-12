@@ -130,7 +130,7 @@ func load(path string, stdin io.Reader) ([]manifest.Tool, error) {
 	if path == "-" {
 		return manifest.Parse(stdin, "-")
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // opening the files the user named is the point
 	if err != nil {
 		return nil, err
 	}

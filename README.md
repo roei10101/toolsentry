@@ -139,7 +139,7 @@ display on the scanned manifest files:
 
 ```bash
 make test    # race-enabled tests
-make lint    # gofmt + go vet
+make lint    # gofmt, go vet and golangci-lint (see .golangci.yml)
 make cover   # coverage summary
 make example # scan the poisoned example
 make web     # build the in-browser playground into web/dist
