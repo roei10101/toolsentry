@@ -63,7 +63,7 @@ type Rule interface {
 }
 
 // Run applies every rule to tools and returns the findings at or above min,
-// sorted by severity (highest first), then source, tool and rule.
+// grouped by source and tool, highest severity first within each tool.
 func Run(tools []manifest.Tool, rules []Rule, min Severity) []Finding {
 	var out []Finding
 	for _, r := range rules {
@@ -75,14 +75,14 @@ func Run(tools []manifest.Tool, rules []Rule, min Severity) []Finding {
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		if a.Severity != b.Severity {
-			return a.Severity > b.Severity
-		}
 		if a.Source != b.Source {
 			return a.Source < b.Source
 		}
 		if a.Tool != b.Tool {
 			return a.Tool < b.Tool
+		}
+		if a.Severity != b.Severity {
+			return a.Severity > b.Severity
 		}
 		return a.RuleID < b.RuleID
 	})

@@ -31,8 +31,9 @@ func TestRunFiltersAndSorts(t *testing.T) {
 		{RuleID: "B", Severity: High, Tool: "b"},
 		{RuleID: "C", Severity: Medium, Tool: "a"},
 	}}
+	r.findings = append(r.findings, Finding{RuleID: "D", Severity: High, Tool: "a"})
 	got := Run(nil, []Rule{r}, Medium)
-	if len(got) != 2 || got[0].RuleID != "B" || got[1].RuleID != "C" {
+	if len(got) != 3 || got[0].RuleID != "D" || got[1].RuleID != "C" || got[2].RuleID != "B" {
 		t.Fatalf("got %+v", got)
 	}
 }
