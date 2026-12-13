@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 ### Added
 
 - Rules TS001-TS006: hidden Unicode, model directives, sensitive paths,
@@ -24,3 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a tool description cannot inject terminal escape sequences.
 - A report file that cannot be written (`-o`) now exits with status 2
   instead of passing silently.
+
+[Unreleased]: https://github.com/roei10101/toolsentry/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/roei10101/toolsentry/releases/tag/v0.1.0
