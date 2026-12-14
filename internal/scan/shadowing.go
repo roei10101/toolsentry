@@ -10,9 +10,10 @@ import (
 )
 
 // Shadowing flags tools that try to influence other tools: duplicate names
-// across servers (the client may pick the wrong one) and descriptions that
-// name another tool, which is how a malicious server rewrites the behaviour
-// of a trusted one without ever being called.
+// across servers (the client may pick the wrong one), names that only look
+// the same as another tool's, and descriptions that name another tool,
+// which is how a malicious server rewrites the behaviour of a trusted one
+// without ever being called.
 type Shadowing struct{}
 
 // ID returns the stable rule identifier.
@@ -23,7 +24,7 @@ func (Shadowing) Name() string { return "tool-shadowing" }
 
 // Description summarizes what the rule looks for.
 func (Shadowing) Description() string {
-	return "Duplicate tool names and descriptions that reference other tools"
+	return "Duplicate or look-alike tool names and descriptions that reference other tools"
 }
 
 // Check implements Rule.
@@ -48,6 +49,8 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 			Message: fmt.Sprintf("tool name is defined %d times (%s)", len(bySource[key]), strings.Join(bySource[key], ", ")),
 		})
 	}
+
+	out = append(out, r.lookAlikes(tools)...)
 
 	// Compile each name's pattern and walk each tool's fields once up
 	// front. Doing either inside the pair loop made a few hundred tools
@@ -92,6 +95,56 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 		}
 	}
 	return out
+}
+
+// lookAlikes reports tools whose names differ but share a skeleton, such
+// as send_email and send_emaіl spelled with a Cyrillic і. Names equal up
+// to case are exact duplicates and already reported. A difference that
+// needs non-ASCII characters is High: nobody types a Cyrillic letter into
+// a tool name by accident. One that is only separators (read-file and
+// read_file) is Medium, since two servers can pick those independently.
+func (r Shadowing) lookAlikes(tools []manifest.Tool) []Finding {
+	var out []Finding
+	first := map[string]manifest.Tool{}
+	reported := map[string]bool{}
+	for _, t := range tools {
+		sk := skeleton(t.Name)
+		orig, ok := first[sk]
+		if !ok {
+			first[sk] = t
+			continue
+		}
+		key := strings.ToLower(t.Name)
+		if key == strings.ToLower(orig.Name) || reported[key] {
+			continue
+		}
+		reported[key] = true
+
+		sev, how := Medium, "differs only in separators"
+		if odd := nonASCII(t.Name + orig.Name); odd != "" {
+			sev, how = High, "is spelled with "+odd
+		}
+		out = append(out, Finding{
+			RuleID: r.ID(), Severity: sev,
+			Tool: t.Name, Field: "name", Source: t.Source,
+			Message: fmt.Sprintf("tool name looks like %q (%s) but %s", orig.Name, orig.Source, how),
+		})
+	}
+	return out
+}
+
+// nonASCII lists the distinct non-ASCII runes in s as code points, so a
+// report shows which characters to look for.
+func nonASCII(s string) string {
+	var odd []string
+	seen := map[rune]bool{}
+	for _, c := range s {
+		if c > unicode.MaxASCII && !seen[c] {
+			seen[c] = true
+			odd = append(odd, fmt.Sprintf("%U", c))
+		}
+	}
+	return strings.Join(odd, ", ")
 }
 
 // minShadowName is the shortest tool name looked for in other tools'
