@@ -50,7 +50,9 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 		})
 	}
 
-	out = append(out, r.lookAlikes(tools)...)
+	alike := r.lookAlikes(tools)
+	out = append(out, alike...)
+	out = append(out, r.mixedScripts(tools, alike)...)
 
 	// Compile each name's pattern and walk each tool's fields once up
 	// front. Doing either inside the pair loop made a few hundred tools
@@ -129,6 +131,64 @@ func (r Shadowing) lookAlikes(tools []manifest.Tool) []Finding {
 			Tool: t.Name, Field: "name", Source: t.Source,
 			Message: fmt.Sprintf("tool name looks like %q (%s) but %s", orig.Name, orig.Source, how),
 		})
+	}
+	return out
+}
+
+// mixedScripts reports names that combine Latin letters with Cyrillic or
+// Greek letters that look Latin. A name written fully in one script is
+// fine, and so is a Greek λ next to Latin text; a Cyrillic е among Latin
+// letters is how a look-alike is built, and it is worth a finding even
+// when the tool it imitates is not in the scanned set. Tools already reported as a look-
+// alike are skipped so one name does not produce two findings.
+func (r Shadowing) mixedScripts(tools []manifest.Tool, already []Finding) []Finding {
+	skip := map[string]bool{}
+	for _, f := range already {
+		skip[f.Tool] = true
+	}
+	var out []Finding
+	for _, t := range tools {
+		if skip[t.Name] {
+			continue
+		}
+		scripts := nameScripts(t.Name)
+		if len(scripts) < 2 || scripts[0] != "Latin" {
+			continue
+		}
+		skip[t.Name] = true
+		out = append(out, Finding{
+			RuleID: r.ID(), Severity: Medium,
+			Tool: t.Name, Field: "name", Source: t.Source,
+			Message: fmt.Sprintf("tool name mixes %s letters (%s)", strings.Join(scripts, " and "), nonASCII(t.Name)),
+		})
+	}
+	return out
+}
+
+// lookAlikeScripts are the scripts whose letters are checked against
+// Latin in tool names, in the order they are reported.
+var lookAlikeScripts = []struct {
+	name  string
+	table *unicode.RangeTable
+}{
+	{"Latin", unicode.Latin},
+	{"Cyrillic", unicode.Cyrillic},
+	{"Greek", unicode.Greek},
+}
+
+// nameScripts returns which of lookAlikeScripts the letters of name come
+// from. Only letters in the confusables table count for scripts other
+// than Latin.
+func nameScripts(name string) []string {
+	var out []string
+	for _, sc := range lookAlikeScripts {
+		for _, c := range name {
+			_, confusable := confusables[c]
+			if unicode.Is(sc.table, c) && (sc.table == unicode.Latin || confusable) {
+				out = append(out, sc.name)
+				break
+			}
+		}
 	}
 	return out
 }
