@@ -14,7 +14,7 @@ one-line name in a UI. That gap is the attack surface. `toolsentry` closes it
 before the tools are ever loaded, in a pre-commit hook, in CI, or by hand
 when you are evaluating a third-party server.
 
-**Try it in your browser:** [toolsentry.vercel.app](https://toolsentry.vercel.app)
+**Try it in your browser:** [toolsentry.roeiduenyas.dev](https://toolsentry.roeiduenyas.dev)
 runs the same rules compiled to WebAssembly. Nothing you paste leaves the page.
 
 ```text
