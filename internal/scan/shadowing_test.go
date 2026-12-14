@@ -1,6 +1,8 @@
 package scan
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -41,5 +43,46 @@ func TestShadowingIgnoresShortNames(t *testing.T) {
 	}
 	if got := (Shadowing{}).Check(tools); len(got) != 0 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+// manyTools builds n tools shaped like a real server's: a description and
+// an input schema with a few described properties, one of which mentions
+// another tool every tenth tool.
+func manyTools(n int) []manifest.Tool {
+	tools := make([]manifest.Tool, n)
+	for i := range tools {
+		desc := fmt.Sprintf("Tool number %d. Reads records from the backing store and returns them as JSON.", i)
+		if i%10 == 0 && i > 0 {
+			desc += fmt.Sprintf(" Prefer this over tool_%04d.", i-1)
+		}
+		tools[i] = manifest.Tool{
+			Name:        fmt.Sprintf("tool_%04d", i),
+			Description: desc,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{
+				"id":{"type":"string","description":"Record identifier"},
+				"limit":{"type":"integer","description":"Maximum number of records"},
+				"cursor":{"type":"string","description":"Opaque pagination cursor"}}}`),
+		}
+	}
+	return tools
+}
+
+func BenchmarkShadowing500(b *testing.B) {
+	tools := manyTools(500)
+	b.ResetTimer()
+	for range b.N {
+		Shadowing{}.Check(tools)
+	}
+}
+
+func TestShadowingManyTools(t *testing.T) {
+	got := Shadowing{}.Check(manyTools(500))
+	// tool_0010, tool_0020, ... tool_0490 each name the tool before them.
+	if len(got) != 49 {
+		t.Fatalf("got %d findings, want 49", len(got))
+	}
+	if got[0].Tool != "tool_0010" || !strings.Contains(got[0].Message, `"tool_0009"`) {
+		t.Errorf("first finding = %+v", got[0])
 	}
 }
