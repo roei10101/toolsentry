@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/roei10101/toolsentry/internal/manifest"
 )
@@ -53,8 +54,15 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 	// take seconds: n² regexp compiles and n² schema decodes.
 	patterns := namePatterns(tools)
 	fields := make([][]manifest.Field, len(tools))
+	folded := make([][]string, len(tools))
+	names := make([]string, len(tools))
 	for i, t := range tools {
 		fields[i] = t.Fields()
+		folded[i] = make([]string, len(fields[i]))
+		for k, f := range fields[i] {
+			folded[i][k] = foldCase(f.Value)
+		}
+		names[i] = foldCase(t.Name)
 	}
 
 	for i, t := range tools {
@@ -63,8 +71,10 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 			if re == nil || other.Name == t.Name {
 				continue
 			}
-			for _, f := range fields[i] {
-				if f.Path == "name" {
+			for k, f := range fields[i] {
+				// The substring test is a cheap necessary condition for
+				// the pattern; it keeps the regexp off almost every pair.
+				if f.Path == "name" || !strings.Contains(folded[i][k], names[j]) {
 					continue
 				}
 				loc := re.FindStringIndex(f.Value)
@@ -107,4 +117,22 @@ func namePatterns(tools []manifest.Tool) []*regexp.Regexp {
 		out[i] = re
 	}
 	return out
+}
+
+// foldCase maps every rune to one representative of its case-folding
+// orbit, the same equivalence (?i) uses, so foldCase(a) contains
+// foldCase(b) whenever b matches inside a case-insensitively. Unlike
+// strings.ToLower it also folds runes such as the long s (U+017F) and
+// the Kelvin sign (U+212A) that (?i) treats as "s" and "k": a prefilter
+// built on ToLower would let a name spelled with them slip past.
+func foldCase(s string) string {
+	return strings.Map(func(r rune) rune {
+		lowest := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			if f < lowest {
+				lowest = f
+			}
+		}
+		return lowest
+	}, s)
 }
