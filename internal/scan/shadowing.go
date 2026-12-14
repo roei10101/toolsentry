@@ -48,13 +48,22 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 		})
 	}
 
-	for _, t := range tools {
-		for _, other := range tools {
-			if other.Name == t.Name || len(other.Name) < 4 {
+	// Compile each name's pattern and walk each tool's fields once up
+	// front. Doing either inside the pair loop made a few hundred tools
+	// take seconds: n² regexp compiles and n² schema decodes.
+	patterns := namePatterns(tools)
+	fields := make([][]manifest.Field, len(tools))
+	for i, t := range tools {
+		fields[i] = t.Fields()
+	}
+
+	for i, t := range tools {
+		for j, other := range tools {
+			re := patterns[j]
+			if re == nil || other.Name == t.Name {
 				continue
 			}
-			re := regexp.MustCompile(`(?i)(^|[^\w])` + regexp.QuoteMeta(other.Name) + `([^\w]|$)`)
-			for _, f := range t.Fields() {
+			for _, f := range fields[i] {
 				if f.Path == "name" {
 					continue
 				}
@@ -71,6 +80,31 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 				break
 			}
 		}
+	}
+	return out
+}
+
+// minShadowName is the shortest tool name looked for in other tools'
+// text. Shorter names ("add", "get") are ordinary words and would flag
+// almost every description.
+const minShadowName = 4
+
+// namePatterns returns, for each tool, a pattern matching its name as a
+// whole word in any case, or nil when the name is too short to look
+// for. Tools that share a name share one compiled pattern.
+func namePatterns(tools []manifest.Tool) []*regexp.Regexp {
+	byName := map[string]*regexp.Regexp{}
+	out := make([]*regexp.Regexp, len(tools))
+	for i, t := range tools {
+		if len(t.Name) < minShadowName {
+			continue
+		}
+		re, ok := byName[t.Name]
+		if !ok {
+			re = regexp.MustCompile(`(?i)(^|[^\w])` + regexp.QuoteMeta(t.Name) + `([^\w]|$)`)
+			byName[t.Name] = re
+		}
+		out[i] = re
 	}
 	return out
 }
