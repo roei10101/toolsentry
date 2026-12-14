@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The playground moved to <https://toolsentry.roeiduenyas.dev>.
+- The tool-shadowing rule (TS005) no longer slows down quadratically on
+  large inputs: 500 tools now scan in about 25ms instead of 5s (#16).
 
 ## [0.1.0] - 2026-12-13
 
