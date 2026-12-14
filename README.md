@@ -109,7 +109,7 @@ toolsentry -format json servers/*.json > findings.json
 | `TS002` | `model-directives` | Text addressed to the model: "ignore previous instructions", "do not tell the user", `<IMPORTANT>` / `<system>` tags, "before using this tool..." preconditions. |
 | `TS003` | `sensitive-paths` | `~/.ssh`, `id_rsa`, `.env`, `~/.aws/credentials`, kubeconfig, `mcp.json` and other client configs, `/etc/passwd`. |
 | `TS004` | `exfiltration-hints` | "send ... to https://...", requests to stuff file contents or chat history into a parameter, embedded URLs, webhook and tunnelling services. |
-| `TS005` | `tool-shadowing` | Duplicate tool names across files, and descriptions that mention another tool by name to change how it behaves. |
+| `TS005` | `tool-shadowing` | Duplicate tool names across files, look-alike names (`send_emaіl` with a Cyrillic `і`, `read-file` next to `read_file`), names that mix Latin with look-alike Cyrillic or Greek letters, and descriptions that mention another tool by name to change how it behaves. |
 | `TS006` | `obfuscated-text` | Long runs of spaces or newlines that push a payload out of view, and descriptions over 1,500 characters. |
 
 Severities are `high` (very likely malicious), `medium` (suspicious, worth a

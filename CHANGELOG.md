@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- TS005 reports look-alike tool names: names that match another tool's
+  once Cyrillic and Greek homoglyphs, fullwidth forms, case and the
+  separators `-` `.` `_` are folded, and names that mix Latin with
+  look-alike Cyrillic or Greek letters (#15).
+
 ### Changed
 
 - The playground moved to <https://toolsentry.roeiduenyas.dev>.
