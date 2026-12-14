@@ -29,4 +29,5 @@ web:
 	GOOS=js GOARCH=wasm go build -trimpath -ldflags "$(LDFLAGS)" -o web/dist/playground.wasm ./web/playground
 	f="$$(go env GOROOT)/lib/wasm/wasm_exec.js"; [ -f "$$f" ] || f="$$(go env GOROOT)/misc/wasm/wasm_exec.js"; cp "$$f" web/dist/
 	cp web/playground/index.html web/playground/style.css web/playground/app.js web/dist/
+	cp -R web/playground/fonts web/dist/
 	cp examples/*.json web/dist/examples/
