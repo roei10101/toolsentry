@@ -12,6 +12,12 @@ type pattern struct {
 	re       *regexp.Regexp
 	severity Severity
 	message  string
+	// skip, when set, discards individual matches so a later match in
+	// the same field can be reported instead.
+	skip func(match string) bool
+	// url marks the pattern that matches bare URLs, the one an allowlist
+	// applies to.
+	url bool
 }
 
 func p(expr string, sev Severity, msg string) pattern {
@@ -34,7 +40,7 @@ func (r patternRule) Check(tools []manifest.Tool) []Finding {
 		for _, f := range t.Fields() {
 			text := stripHidden(f.Value)
 			for _, pat := range r.patterns {
-				loc := pat.re.FindStringIndex(text)
+				loc := pat.find(text)
 				if loc == nil {
 					continue
 				}
@@ -48,4 +54,17 @@ func (r patternRule) Check(tools []manifest.Tool) []Finding {
 		}
 	}
 	return out
+}
+
+// find returns the location of the first match that skip does not discard.
+func (pat pattern) find(text string) []int {
+	if pat.skip == nil {
+		return pat.re.FindStringIndex(text)
+	}
+	for _, loc := range pat.re.FindAllStringIndex(text, -1) {
+		if !pat.skip(text[loc[0]:loc[1]]) {
+			return loc
+		}
+	}
+	return nil
 }
