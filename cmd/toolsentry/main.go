@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/roei10101/toolsentry/internal/config"
 	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/report"
 	"github.com/roei10101/toolsentry/internal/scan"
@@ -37,6 +38,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	failOn := fs.String("fail-on", "medium", "exit 1 when a finding at or above this severity is reported")
 	output := fs.String("o", "", "write the report to this file instead of stdout")
 	disable := fs.String("disable", "", "comma-separated rule IDs or names to skip")
+	configPath := fs.String("config", "", "config file (default: "+config.FileName+" in the working directory, if present)")
 	listRules := fs.Bool("list-rules", false, "print the built-in rules and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
@@ -83,8 +85,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		tools = append(tools, loaded...)
 	}
 
-	rules := scan.Select(splitList(*disable))
-	findings := scan.Run(tools, rules, floor)
+	cfg, err := loadConfig(*configPath)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	rules := cfg.Rules(scan.Select(splitList(*disable)))
+	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
 	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
 
 	w := stdout
@@ -119,11 +125,25 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	for _, f := range findings {
-		if f.Severity >= threshold {
+		if !f.Suppressed && f.Severity >= threshold {
 			return exitFindings
 		}
 	}
 	return exitClean
+}
+
+// loadConfig reads the config file named by -config or, without one, the
+// default file in the working directory. No file means no config; a
+// file that exists but does not parse is an error.
+func loadConfig(path string) (*config.Config, error) {
+	if path == "" {
+		found, err := config.Find(".")
+		if err != nil || found == "" {
+			return nil, err
+		}
+		path = found
+	}
+	return config.Load(path)
 }
 
 func load(path string, stdin io.Reader) ([]manifest.Tool, error) {
