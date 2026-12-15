@@ -17,11 +17,17 @@ type Summary struct {
 	Tools int `json:"tools"`
 }
 
-// Text writes a human-readable report grouped by tool.
+// Text writes a human-readable report grouped by tool. Suppressed findings
+// are left out of the listing and only counted in the summary line.
 func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 	var b strings.Builder
 	last := ""
+	suppressed := 0
 	for _, f := range findings {
+		if f.Suppressed {
+			suppressed++
+			continue
+		}
 		key := f.Source + "\x00" + f.Tool
 		if key != last {
 			if last != "" {
@@ -35,15 +41,22 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 			fmt.Fprintf(&b, "         > %s\n", printable(f.Excerpt))
 		}
 	}
-	if len(findings) > 0 {
+	shown := len(findings) - suppressed
+	if shown > 0 {
 		b.WriteString("\n")
 	}
 	counts := map[scan.Severity]int{}
 	for _, f := range findings {
-		counts[f.Severity]++
+		if !f.Suppressed {
+			counts[f.Severity]++
+		}
 	}
-	fmt.Fprintf(&b, "Scanned %d tool(s) in %d file(s): %d finding(s) (%d high, %d medium, %d low)\n",
-		sum.Tools, sum.Files, len(findings), counts[scan.High], counts[scan.Medium], counts[scan.Low])
+	fmt.Fprintf(&b, "Scanned %d tool(s) in %d file(s): %d finding(s) (%d high, %d medium, %d low)",
+		sum.Tools, sum.Files, shown, counts[scan.High], counts[scan.Medium], counts[scan.Low])
+	if suppressed > 0 {
+		fmt.Fprintf(&b, ", %d suppressed", suppressed)
+	}
+	b.WriteString("\n")
 	_, err := io.WriteString(w, b.String())
 	return err
 }

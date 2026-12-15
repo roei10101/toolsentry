@@ -50,3 +50,30 @@ func TestSARIF(t *testing.T) {
 		t.Errorf("location = %+v", run.Results[0].Locations)
 	}
 }
+
+func TestSARIFSuppression(t *testing.T) {
+	findings := append([]scan.Finding{}, sample...)
+	findings[1].Suppressed = true
+	findings[1].Justification = "our docs"
+	var buf bytes.Buffer
+	if err := SARIF(&buf, findings, scan.All(), "dev"); err != nil {
+		t.Fatal(err)
+	}
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				Suppressions []struct{ Kind, Justification string }
+			}
+		}
+	}
+	if err := json.Unmarshal(buf.Bytes(), &log); err != nil {
+		t.Fatal(err)
+	}
+	res := log.Runs[0].Results
+	if len(res[0].Suppressions) != 0 {
+		t.Errorf("unsuppressed result has suppressions: %+v", res[0])
+	}
+	if len(res[1].Suppressions) != 1 || res[1].Suppressions[0].Kind != "external" || res[1].Suppressions[0].Justification != "our docs" {
+		t.Errorf("suppressions = %+v", res[1].Suppressions)
+	}
+}

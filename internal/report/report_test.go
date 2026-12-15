@@ -82,3 +82,42 @@ func TestTextEscapesTerminalControls(t *testing.T) {
 		t.Errorf("output %q does not contain %q", out, want)
 	}
 }
+
+func TestTextHidesSuppressed(t *testing.T) {
+	findings := append([]scan.Finding{}, sample...)
+	findings[1].Suppressed = true
+	var buf bytes.Buffer
+	if err := Text(&buf, findings, Summary{Files: 1, Tools: 3}); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if strings.Contains(out, "contains a URL") {
+		t.Errorf("suppressed finding was listed:\n%s", out)
+	}
+	if !strings.Contains(out, "1 finding(s) (1 high, 0 medium, 0 low), 1 suppressed\n") {
+		t.Errorf("summary does not count the suppression:\n%s", out)
+	}
+}
+
+func TestJSONKeepsSuppressed(t *testing.T) {
+	findings := append([]scan.Finding{}, sample...)
+	findings[1].Suppressed = true
+	findings[1].Justification = "our docs"
+	var buf bytes.Buffer
+	if err := JSON(&buf, findings, Summary{Files: 1, Tools: 3}); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct{ Findings []map[string]any }
+	if err := json.Unmarshal(buf.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Findings) != 2 {
+		t.Fatalf("got %d findings", len(doc.Findings))
+	}
+	if _, ok := doc.Findings[0]["suppressed"]; ok {
+		t.Errorf("unsuppressed finding carries the field: %v", doc.Findings[0])
+	}
+	if doc.Findings[1]["suppressed"] != true || doc.Findings[1]["justification"] != "our docs" {
+		t.Errorf("suppressed finding = %v", doc.Findings[1])
+	}
+}

@@ -43,10 +43,18 @@ type sarifMessage struct {
 }
 
 type sarifResult struct {
-	RuleID    string          `json:"ruleId"`
-	Level     string          `json:"level"`
-	Message   sarifMessage    `json:"message"`
-	Locations []sarifLocation `json:"locations"`
+	RuleID       string             `json:"ruleId"`
+	Level        string             `json:"level"`
+	Message      sarifMessage       `json:"message"`
+	Locations    []sarifLocation    `json:"locations"`
+	Suppressions []sarifSuppression `json:"suppressions,omitempty"`
+}
+
+// sarifSuppression records a waiver from the config file. Code scanning
+// shows such results as dismissed instead of open alerts.
+type sarifSuppression struct {
+	Kind          string `json:"kind"`
+	Justification string `json:"justification,omitempty"`
 }
 
 type sarifLocation struct {
@@ -98,12 +106,16 @@ func SARIF(w io.Writer, findings []scan.Finding, rules []scan.Rule, version stri
 		loc.LogicalLocations = []sarifLogical{{
 			Name: f.Tool, FullyQualifiedName: f.Tool + "." + f.Field, Kind: "member",
 		}}
-		results = append(results, sarifResult{
+		res := sarifResult{
 			RuleID:    f.RuleID,
 			Level:     sarifLevel(f.Severity),
 			Message:   sarifMessage{Text: msg},
 			Locations: []sarifLocation{loc},
-		})
+		}
+		if f.Suppressed {
+			res.Suppressions = []sarifSuppression{{Kind: "external", Justification: f.Justification}}
+		}
+		results = append(results, res)
 	}
 	log := sarifLog{
 		Schema:  "https://json.schemastore.org/sarif-2.1.0.json",
