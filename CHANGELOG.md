@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   once Cyrillic and Greek homoglyphs, fullwidth forms, case and the
   separators `-` `.` `_` are folded, and names that mix Latin with
   look-alike Cyrillic or Greek letters (#15).
+- `.toolsentry.json` config file, found in the working directory or
+  passed with `-config`: URL allowlist for TS004, per-rule severity
+  overrides and suppressions per tool and rule. Suppressed findings stay
+  in JSON (`"suppressed": true`) and SARIF output and no longer fail the
+  run (#13).
 
 ### Changed
 

@@ -64,6 +64,7 @@ toolsentry [flags] <file>...      (use - for stdin)
   -min-severity string  hide findings below this severity (default "low")
   -fail-on string       exit 1 when a finding at or above this severity is reported (default "medium")
   -disable string       comma-separated rule IDs or names to skip
+  -config string        config file (default: .toolsentry.json in the working directory, if present)
   -o string             write the report to a file instead of stdout
   -list-rules           print the built-in rules
   -version              print the version
@@ -93,13 +94,45 @@ toolsentry -fail-on high servers/*.json
 toolsentry -format json servers/*.json > findings.json
 ```
 
+### Configuration
+
+A `.toolsentry.json` in the working directory (or the file passed with
+`-config`) tunes a scan for one project. Every key is optional:
+
+```json
+{
+  "allow_urls": ["docs.example.com", "https://github.com/acme/"],
+  "severity": { "TS006": "low" },
+  "suppress": [
+    { "tool": "get_docs", "rule": "TS004", "reason": "links to our own docs site" },
+    { "tool": "legacy_export" },
+    { "rule": "obfuscated-text" }
+  ]
+}
+```
+
+- `allow_urls`: URLs that TS004's "contains a URL" check ignores. A host
+  name matches the host and its subdomains; an `http(s)://` entry is a URL
+  prefix. Wording that tells the model to send data somewhere is still
+  reported, whatever the host.
+- `severity`: override a rule's severity (`low`, `medium`, `high`). The
+  override applies before `-min-severity` and `-fail-on`.
+- `suppress`: waive findings for a tool, a rule, or a rule in one tool.
+  Suppressed findings do not fail the run and are left out of the text
+  report (the summary still counts them). JSON keeps them with
+  `"suppressed": true` and the reason, and SARIF marks them as
+  suppressed so code scanning shows them as dismissed.
+
+Rules can be given by ID or name. Unknown keys, rules and severities are
+errors, so a typo cannot quietly switch a suppression off.
+
 ### Exit codes
 
 | Code | Meaning |
 | :--- | :--- |
 | `0` | No findings at or above `-fail-on` |
 | `1` | At least one finding at or above `-fail-on` |
-| `2` | Usage error, unreadable file or invalid JSON |
+| `2` | Usage error, unreadable file, invalid JSON or invalid config |
 
 ## Rules
 
