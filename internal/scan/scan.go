@@ -54,6 +54,12 @@ type Finding struct {
 	Source   string   `json:"source"`
 	Message  string   `json:"message"`
 	Excerpt  string   `json:"excerpt,omitempty"`
+	// Suppressed marks a finding that a config file waived. It stays in
+	// machine-readable output so the waiver is auditable, but it is not
+	// shown in text reports and does not fail the run.
+	Suppressed bool `json:"suppressed,omitempty"`
+	// Justification is the reason recorded with the suppression, if any.
+	Justification string `json:"justification,omitempty"`
 }
 
 // Rule is a single detection.
@@ -67,9 +73,19 @@ type Rule interface {
 // Run applies every rule to tools and returns the findings at or above floor,
 // grouped by source and tool, highest severity first within each tool.
 func Run(tools []manifest.Tool, rules []Rule, floor Severity) []Finding {
+	return RunWith(tools, rules, floor, nil)
+}
+
+// RunWith is Run with a hook that may change each finding, for example to
+// override its severity or mark it suppressed, before the floor is applied.
+// A nil adjust leaves findings unchanged.
+func RunWith(tools []manifest.Tool, rules []Rule, floor Severity, adjust func(*Finding)) []Finding {
 	var out []Finding
 	for _, r := range rules {
 		for _, f := range r.Check(tools) {
+			if adjust != nil {
+				adjust(&f)
+			}
 			if f.Severity >= floor {
 				out = append(out, f)
 			}

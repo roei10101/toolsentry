@@ -38,6 +38,26 @@ func TestRunFiltersAndSorts(t *testing.T) {
 	}
 }
 
+func TestRunWithAdjustsBeforeTheFloor(t *testing.T) {
+	r := fakeRule{findings: []Finding{
+		{RuleID: "A", Severity: Low, Tool: "a"},
+		{RuleID: "B", Severity: High, Tool: "a"},
+	}}
+	// Raising A above the floor keeps it, lowering B below the floor drops
+	// it, and the result is sorted by the adjusted severity.
+	got := RunWith(nil, []Rule{r}, Medium, func(f *Finding) {
+		switch f.RuleID {
+		case "A":
+			f.Severity = High
+		case "B":
+			f.Severity = Low
+		}
+	})
+	if len(got) != 1 || got[0].RuleID != "A" || got[0].Severity != High {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestExcerpt(t *testing.T) {
 	s := "aaaa bbbb\ncccc dddd"
 	if got := excerpt(s, 10, 9); got != "…bbb cccc…" {
