@@ -1,10 +1,11 @@
 // Package config loads the optional .toolsentry.json file that tunes a scan
-// for one project: per-rule severity overrides and suppressions for
-// specific tools.
+// for one project: URLs that TS004 should not flag, per-rule severity
+// overrides and suppressions for specific tools.
 //
 // The format is JSON so toolsentry keeps its zero-dependency build:
 //
 //	{
+//	  "allow_urls": ["docs.example.com", "https://example.com/mcp/"],
 //	  "severity": {"TS004": "low"},
 //	  "suppress": [
 //	    {"tool": "get_docs", "rule": "TS004", "reason": "links to our own docs"}
@@ -21,8 +22,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/roei10101/toolsentry/internal/scan"
 )
@@ -40,8 +43,11 @@ type Suppression struct {
 
 // Config is a parsed and validated config file.
 type Config struct {
-	Severity map[string]string `json:"severity,omitempty"`
-	Suppress []Suppression     `json:"suppress,omitempty"`
+	// AllowURLs lists hosts (matching the host and its subdomains) and
+	// http(s) URL prefixes that TS004's URL check ignores.
+	AllowURLs []string          `json:"allow_urls,omitempty"`
+	Severity  map[string]string `json:"severity,omitempty"`
+	Suppress  []Suppression     `json:"suppress,omitempty"`
 
 	severity map[string]scan.Severity // by rule ID
 }
@@ -101,6 +107,12 @@ func (c *Config) validate() error {
 		}
 		c.severity[id] = s
 	}
+	for i, a := range c.AllowURLs {
+		if err := checkAllowEntry(a); err != nil {
+			return fmt.Errorf("allow_urls[%d]: %w", i, err)
+		}
+		c.AllowURLs[i] = strings.ToLower(a)
+	}
 	for i := range c.Suppress {
 		s := &c.Suppress[i]
 		if s.Tool == "" && s.Rule == "" {
@@ -143,4 +155,63 @@ func (c *Config) Adjust(f *scan.Finding) {
 			return
 		}
 	}
+}
+
+func checkAllowEntry(a string) error {
+	if strings.Contains(a, "://") {
+		u, err := url.Parse(a)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("%q is not an http(s) URL", a)
+		}
+		return nil
+	}
+	if a == "" || strings.ContainsAny(a, "/:?# ") {
+		return fmt.Errorf("%q is neither a host name nor an http(s) URL prefix", a)
+	}
+	return nil
+}
+
+// URLAllowed reports whether raw, a URL found in a tool's text, is on the
+// allowlist. Trailing sentence punctuation is ignored. Host entries match
+// the host and its subdomains, so "example.com" allows
+// "https://docs.example.com/x" but not "https://example.com.evil.net".
+func (c *Config) URLAllowed(raw string) bool {
+	if c == nil || len(c.AllowURLs) == 0 {
+		return false
+	}
+	raw = strings.TrimRight(raw, ".,;:!?")
+	lower := strings.ToLower(raw)
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, a := range c.AllowURLs {
+		if strings.Contains(a, "://") {
+			if strings.HasPrefix(lower, a) {
+				return true
+			}
+			continue
+		}
+		if host == a || strings.HasSuffix(host, "."+a) {
+			return true
+		}
+	}
+	return false
+}
+
+// Rules returns rules with TS004 replaced by a copy that honors AllowURLs.
+// The input slice is not modified.
+func (c *Config) Rules(rules []scan.Rule) []scan.Rule {
+	if c == nil || len(c.AllowURLs) == 0 {
+		return rules
+	}
+	out := make([]scan.Rule, len(rules))
+	for i, r := range rules {
+		if r.ID() == scan.Exfiltration.ID() {
+			r = scan.ExfiltrationAllowing(c.URLAllowed)
+		}
+		out[i] = r
+	}
+	return out
 }

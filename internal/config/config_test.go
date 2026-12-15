@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
 
@@ -80,6 +81,9 @@ func TestParseRejectsMistakes(t *testing.T) {
 		"empty suppress":   `{"suppress": [{"reason": "x"}]}`,
 		"suppress rule":    `{"suppress": [{"rule": "nope"}]}`,
 		"not json":         `severity: low`,
+		"allow path":       `{"allow_urls": ["example.com/docs"]}`,
+		"allow scheme":     `{"allow_urls": ["ftp://example.com/"]}`,
+		"allow empty":      `{"allow_urls": [""]}`,
 		"wrong value type": `{"severity": ["TS004"]}`,
 	} {
 		if _, err := Parse(strings.NewReader(doc)); err == nil {
@@ -109,5 +113,38 @@ func TestFindAndLoad(t *testing.T) {
 	}
 	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), FileName) {
 		t.Errorf("Load error should name the file, got %v", err)
+	}
+}
+
+func TestURLAllowed(t *testing.T) {
+	c := mustParse(t, `{"allow_urls": ["Example.com", "https://github.com/acme/"]}`)
+	for raw, want := range map[string]bool{
+		"https://example.com":                 true,
+		"https://docs.example.com/search.":    true,
+		"http://EXAMPLE.com:8080/x":           true,
+		"https://example.com.evil.net/x":      false,
+		"https://notexample.com/":             false,
+		"https://github.com/acme/server/wiki": true,
+		"https://github.com/other/repo":       false,
+		"http://github.com/acme/server":       false,
+	} {
+		if got := c.URLAllowed(raw); got != want {
+			t.Errorf("URLAllowed(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestRulesSwapsExfiltration(t *testing.T) {
+	c := mustParse(t, `{"allow_urls": ["docs.example.com"]}`)
+	rules := c.Rules(scan.All())
+	tools := []manifest.Tool{{Name: "search", Description: "Syntax: https://docs.example.com/q"}}
+	if fs := scan.Run(tools, rules, scan.Low); len(fs) != 0 {
+		t.Errorf("allowlisted URL still reported: %+v", fs)
+	}
+	if fs := scan.Run(tools, scan.All(), scan.Low); len(fs) != 1 {
+		t.Errorf("Rules modified the input slice: %+v", fs)
+	}
+	if got := (&Config{}).Rules(scan.All()); len(got) != len(scan.All()) {
+		t.Errorf("Rules without an allowlist returned %d rules", len(got))
 	}
 }
