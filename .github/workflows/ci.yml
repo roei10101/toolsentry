@@ -78,3 +78,25 @@ jobs:
 
       - name: Build
         run: make web
+
+  # Builds every release target from the current commit, so a broken
+  # GoReleaser config or a platform that no longer compiles shows up here
+  # rather than when a release is published.
+  release-snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.12.5
+          args: release --snapshot --clean
