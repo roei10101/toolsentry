@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Prebuilt binaries for Linux, macOS and Windows (amd64 and arm64) with
+  SHA-256 checksums, attached to each GitHub release by GoReleaser (#17).
 - TS005 reports look-alike tool names: names that match another tool's
   once Cyrillic and Greek homoglyphs, fullwidth forms, case and the
   separators `-` `.` `_` are folded, and names that mix Latin with

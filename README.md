@@ -42,6 +42,20 @@ Scanned 4 tool(s) in 1 file(s): 11 finding(s) (6 high, 4 medium, 1 low)
 
 ## Install
 
+Prebuilt binaries for Linux, macOS and Windows (amd64 and arm64) are
+attached to every [release](https://github.com/roei10101/toolsentry/releases),
+with a `checksums.txt` to verify them:
+
+```bash
+v=0.2.0
+curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/toolsentry_${v}_linux_amd64.tar.gz"
+curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+tar xzf "toolsentry_${v}_linux_amd64.tar.gz" toolsentry
+```
+
+With a Go toolchain:
+
 ```bash
 go install github.com/roei10101/toolsentry/cmd/toolsentry@latest
 ```
