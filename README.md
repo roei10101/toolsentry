@@ -47,7 +47,7 @@ attached to every [release](https://github.com/roei10101/toolsentry/releases),
 with a `checksums.txt` to verify them:
 
 ```bash
-v=0.2.0
+v=0.3.0
 curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/toolsentry_${v}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
