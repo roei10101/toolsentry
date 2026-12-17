@@ -3,14 +3,17 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/roei10101/toolsentry/internal/config"
+	"github.com/roei10101/toolsentry/internal/live"
 	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/report"
 	"github.com/roei10101/toolsentry/internal/scan"
@@ -39,10 +42,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	output := fs.String("o", "", "write the report to this file instead of stdout")
 	disable := fs.String("disable", "", "comma-separated rule IDs or names to skip")
 	configPath := fs.String("config", "", "config file (default: "+config.FileName+" in the working directory, if present)")
+	execServer := fs.Bool("exec", false, "start the MCP server given after -- and scan the tools it lists over stdio")
+	timeout := fs.Duration("timeout", 30*time.Second, "with -exec, how long the server gets to list its tools")
 	listRules := fs.Bool("list-rules", false, "print the built-in rules and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "Usage: toolsentry [flags] <file>... (use - for stdin)\n\n")
+		fmt.Fprintf(stderr, "Usage: toolsentry [flags] <file>... (use - for stdin)\n")
+		fmt.Fprintf(stderr, "       toolsentry [flags] -exec -- <server command> [args]...\n\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -77,12 +83,22 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	var tools []manifest.Tool
-	for _, path := range fs.Args() {
-		loaded, loadErr := load(path, stdin)
-		if loadErr != nil {
-			return fail(stderr, loadErr)
+	if *execServer {
+		if *timeout <= 0 {
+			return fail(stderr, fmt.Errorf("-timeout must be positive, got %s", *timeout))
 		}
-		tools = append(tools, loaded...)
+		tools, err = live.Exec(context.Background(), fs.Args(), *timeout)
+		if err != nil {
+			return fail(stderr, err)
+		}
+	} else {
+		for _, path := range fs.Args() {
+			loaded, loadErr := load(path, stdin)
+			if loadErr != nil {
+				return fail(stderr, loadErr)
+			}
+			tools = append(tools, loaded...)
+		}
 	}
 
 	cfg, err := loadConfig(*configPath)
@@ -92,6 +108,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	rules := cfg.Rules(scan.Select(splitList(*disable)))
 	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
 	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
+	if *execServer {
+		sum = report.Summary{Servers: 1, Tools: len(tools)}
+	}
 
 	w := stdout
 	var outFile *os.File

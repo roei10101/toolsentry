@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -176,5 +179,50 @@ func TestBadConfigIsAnError(t *testing.T) {
 	code, _, _ = runCLI([]string{"-config", filepath.Join(t.TempDir(), "missing.json"), manifest}, "")
 	if code != exitError {
 		t.Errorf("missing -config file: code=%d", code)
+	}
+}
+
+// With TOOLSENTRY_FAKE_MCP set, the test binary acts as a stdio MCP server
+// that lists the poisoned tool, so -exec can be tested end to end.
+func TestMain(m *testing.M) {
+	if os.Getenv("TOOLSENTRY_FAKE_MCP") != "" {
+		in := bufio.NewScanner(os.Stdin)
+		for in.Scan() {
+			var req struct {
+				ID     json.RawMessage `json:"id"`
+				Method string          `json:"method"`
+			}
+			if json.Unmarshal(in.Bytes(), &req) != nil || req.ID == nil {
+				continue
+			}
+			result := `{"protocolVersion":"2025-06-18","capabilities":{"tools":{}}}`
+			if req.Method == "tools/list" {
+				result = poisoned
+			}
+			fmt.Printf(`{"jsonrpc":"2.0","id":%s,"result":%s}`+"\n", req.ID, strings.Join(strings.Fields(result), " "))
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestExecScansLiveServer(t *testing.T) {
+	t.Setenv("TOOLSENTRY_FAKE_MCP", "1")
+	code, out, errOut := runCLI([]string{"-exec", "--", os.Args[0], "-test.run=^$"}, "")
+	if code != exitFindings {
+		t.Fatalf("code=%d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(out, "exec:") || !strings.Contains(out, "TS003") || !strings.Contains(out, "in 1 server(s)") {
+		t.Fatalf("out:\n%s", out)
+	}
+}
+
+func TestExecUsageErrors(t *testing.T) {
+	if code, _, _ := runCLI([]string{"-exec"}, ""); code != exitError {
+		t.Errorf("-exec without a command: code=%d", code)
+	}
+	code, _, errOut := runCLI([]string{"-exec", "-timeout", "0s", "--", "true"}, "")
+	if code != exitError || !strings.Contains(errOut, "-timeout") {
+		t.Errorf("zero timeout: code=%d stderr=%s", code, errOut)
 	}
 }
