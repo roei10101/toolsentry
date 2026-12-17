@@ -72,12 +72,15 @@ No dependencies beyond the Go standard library.
 ## Usage
 
 ```text
-toolsentry [flags] <file>...      (use - for stdin)
+toolsentry [flags] <file>...                    (use - for stdin)
+toolsentry [flags] -exec -- <server command>...  (scan a live stdio server)
 
   -format string        text, json or sarif (default "text")
   -min-severity string  hide findings below this severity (default "low")
   -fail-on string       exit 1 when a finding at or above this severity is reported (default "medium")
   -disable string       comma-separated rule IDs or names to skip
+  -exec                 start the MCP server given after -- and scan its tools
+  -timeout duration     with -exec, how long the server gets to list its tools (default 30s)
   -config string        config file (default: .toolsentry.json in the working directory, if present)
   -o string             write the report to a file instead of stdout
   -list-rules           print the built-in rules
@@ -98,15 +101,33 @@ Scanning several files together also enables cross-server checks, such as two
 servers defining the same tool name.
 
 ```bash
-# Capture a live server's tools and scan them
-your-mcp-client list-tools --json | toolsentry -   # any client that prints tools/list JSON
-
 # Only fail the build on high-severity findings
 toolsentry -fail-on high servers/*.json
 
 # Machine-readable output
 toolsentry -format json servers/*.json > findings.json
 ```
+
+### Scanning a live server
+
+`-exec` starts a server that speaks MCP over stdio, runs the `initialize`
+handshake, collects every page of `tools/list` and stops the server again.
+Everything after `--` is the server command, exactly as it would appear in
+a client's `mcp.json`:
+
+```bash
+toolsentry -exec -- npx -y @modelcontextprotocol/server-everything stdio
+toolsentry -exec -timeout 2m -format sarif -o server.sarif -- uvx some-mcp-server
+```
+
+Findings are reported against `exec:<command>`. The scanner offers no
+client capabilities, so server requests such as `roots/list` or sampling
+are refused, and the server's stderr is shown only if listing fails.
+
+Note that `-exec` **runs the server**, with your user's permissions: only
+point it at code you would be willing to start anyway, or run it in a
+container. Static scanning of a saved `tools/list` file never executes
+anything.
 
 ### Configuration
 
@@ -146,7 +167,7 @@ errors, so a typo cannot quietly switch a suppression off.
 | :--- | :--- |
 | `0` | No findings at or above `-fail-on` |
 | `1` | At least one finding at or above `-fail-on` |
-| `2` | Usage error, unreadable file, invalid JSON or invalid config |
+| `2` | Usage error, unreadable file, invalid JSON, invalid config, or a server (`-exec`) that fails to list its tools |
 
 ## Rules
 
@@ -197,6 +218,7 @@ Project layout:
 ```text
 cmd/toolsentry/      CLI entry point and flag handling
 internal/manifest/   parsing tool lists and extracting model-visible text
+internal/live/       fetching tools/list from a running server over stdio
 internal/scan/       rule engine and the built-in rules
 internal/report/     text, JSON and SARIF renderers
 examples/            clean and poisoned manifests used in tests and CI

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-exec -- <command>` starts an MCP server over stdio, lists its tools
+  (following `nextCursor` pages) and scans them, so a server no longer has
+  to be captured to a file first. `-timeout` bounds the exchange (default
+  30s); the server is stopped afterwards and its stderr is shown when
+  listing fails (#14).
+- The text summary says "server(s)" for live scans, and SARIF results for
+  live scans carry only a logical location, since a command line is not a
+  file that code scanning can resolve.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
