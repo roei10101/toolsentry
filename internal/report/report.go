@@ -14,7 +14,9 @@ import (
 // Summary describes what was scanned.
 type Summary struct {
 	Files int `json:"files"`
-	Tools int `json:"tools"`
+	// Servers counts live servers scanned with -exec.
+	Servers int `json:"servers,omitempty"`
+	Tools   int `json:"tools"`
 }
 
 // Text writes a human-readable report grouped by tool. Suppressed findings
@@ -51,8 +53,12 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 			counts[f.Severity]++
 		}
 	}
-	fmt.Fprintf(&b, "Scanned %d tool(s) in %d file(s): %d finding(s) (%d high, %d medium, %d low)",
-		sum.Tools, sum.Files, shown, counts[scan.High], counts[scan.Medium], counts[scan.Low])
+	where := fmt.Sprintf("%d file(s)", sum.Files)
+	if sum.Servers > 0 {
+		where = fmt.Sprintf("%d server(s)", sum.Servers)
+	}
+	fmt.Fprintf(&b, "Scanned %d tool(s) in %s: %d finding(s) (%d high, %d medium, %d low)",
+		sum.Tools, where, shown, counts[scan.High], counts[scan.Medium], counts[scan.Low])
 	if suppressed > 0 {
 		fmt.Fprintf(&b, ", %d suppressed", suppressed)
 	}

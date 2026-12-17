@@ -77,3 +77,17 @@ func TestSARIFSuppression(t *testing.T) {
 		t.Errorf("suppressions = %+v", res[1].Suppressions)
 	}
 }
+
+func TestSARIFLiveServerHasNoFileLocation(t *testing.T) {
+	findings := []scan.Finding{{RuleID: "TS002", Severity: scan.High, Tool: "add", Field: "description", Message: "m", Source: "exec:npx -y server"}}
+	var buf bytes.Buffer
+	if err := SARIF(&buf, findings, scan.All(), "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(buf.Bytes(), []byte("physicalLocation")) {
+		t.Fatalf("live finding got a file location:\n%s", buf.String())
+	}
+	if !bytes.Contains(buf.Bytes(), []byte(`"fullyQualifiedName": "add.description"`)) {
+		t.Fatalf("logical location missing:\n%s", buf.String())
+	}
+}

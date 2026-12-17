@@ -3,6 +3,7 @@ package report
 import (
 	"encoding/json"
 	"io"
+	"strings"
 
 	"github.com/roei10101/toolsentry/internal/scan"
 )
@@ -58,13 +59,19 @@ type sarifSuppression struct {
 }
 
 type sarifLocation struct {
-	PhysicalLocation struct {
-		ArtifactLocation struct {
-			URI string `json:"uri"`
-		} `json:"artifactLocation"`
-	} `json:"physicalLocation"`
+	PhysicalLocation *sarifPhysical `json:"physicalLocation,omitempty"`
 	LogicalLocations []sarifLogical `json:"logicalLocations,omitempty"`
 }
+
+type sarifPhysical struct {
+	ArtifactLocation struct {
+		URI string `json:"uri"`
+	} `json:"artifactLocation"`
+}
+
+// execSourcePrefix marks tools listed by a live server (toolsentry -exec)
+// rather than read from a file.
+const execSourcePrefix = "exec:"
 
 type sarifLogical struct {
 	Name               string `json:"name"`
@@ -102,7 +109,12 @@ func SARIF(w io.Writer, findings []scan.Finding, rules []scan.Rule, version stri
 			msg += " (" + f.Excerpt + ")"
 		}
 		var loc sarifLocation
-		loc.PhysicalLocation.ArtifactLocation.URI = f.Source
+		// A server command line is not a file, and code scanning rejects
+		// it as a URI, so live findings only get the logical location.
+		if !strings.HasPrefix(f.Source, execSourcePrefix) {
+			loc.PhysicalLocation = &sarifPhysical{}
+			loc.PhysicalLocation.ArtifactLocation.URI = f.Source
+		}
 		loc.LogicalLocations = []sarifLogical{{
 			Name: f.Tool, FullyQualifiedName: f.Tool + "." + f.Field, Kind: "member",
 		}}

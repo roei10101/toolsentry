@@ -121,3 +121,11 @@ func TestJSONKeepsSuppressed(t *testing.T) {
 		t.Errorf("suppressed finding = %v", doc.Findings[1])
 	}
 }
+
+func TestTextSummaryNamesServers(t *testing.T) {
+	var buf bytes.Buffer
+	_ = Text(&buf, nil, Summary{Servers: 1, Tools: 2})
+	if !strings.Contains(buf.String(), "Scanned 2 tool(s) in 1 server(s)") {
+		t.Fatalf("got %q", buf.String())
+	}
+}
