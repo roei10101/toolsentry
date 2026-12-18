@@ -39,6 +39,18 @@ func TestSeverityOverride(t *testing.T) {
 	}
 }
 
+func TestConfigCanNameTheDriftRule(t *testing.T) {
+	// TS007 only runs with -pins, but a config file shared by runs with
+	// and without pins must still be able to tune it.
+	c := mustParse(t, `{"severity": {"definition-drift": "low"},
+		"suppress": [{"tool": "add", "rule": "TS007", "reason": "re-pinned in the next release"}]}`)
+	f := scan.Finding{RuleID: "TS007", Tool: "other", Severity: scan.Medium}
+	c.Adjust(&f)
+	if f.Severity != scan.Low || f.Suppressed {
+		t.Fatalf("got %+v", f)
+	}
+}
+
 func TestSuppress(t *testing.T) {
 	c := mustParse(t, `{"suppress": [
 		{"tool": "get_docs", "rule": "exfiltration-hints", "reason": "links to our docs"},

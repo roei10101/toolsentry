@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/roei10101/toolsentry/internal/pin"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
 
@@ -132,7 +133,7 @@ func (c *Config) validate() error {
 // ruleIDs maps every rule ID and name to its ID.
 func ruleIDs() map[string]string {
 	m := map[string]string{}
-	for _, r := range scan.All() {
+	for _, r := range append(scan.All(), pin.Drift{}) {
 		m[r.ID()] = r.ID()
 		m[r.Name()] = r.ID()
 	}
