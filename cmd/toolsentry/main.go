@@ -15,6 +15,7 @@ import (
 	"github.com/roei10101/toolsentry/internal/config"
 	"github.com/roei10101/toolsentry/internal/live"
 	"github.com/roei10101/toolsentry/internal/manifest"
+	"github.com/roei10101/toolsentry/internal/pin"
 	"github.com/roei10101/toolsentry/internal/report"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
@@ -44,6 +45,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	configPath := fs.String("config", "", "config file (default: "+config.FileName+" in the working directory, if present)")
 	execServer := fs.Bool("exec", false, "start the MCP server given after -- and scan the tools it lists over stdio")
 	timeout := fs.Duration("timeout", 30*time.Second, "with -exec, how long the server gets to list its tools")
+	pinsPath := fs.String("pins", "", "report tools whose definition differs from this pin file (TS007)")
+	writePins := fs.String("write-pins", "", "after scanning, record the current tool definitions in this pin file")
 	listRules := fs.Bool("list-rules", false, "print the built-in rules and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
@@ -63,7 +66,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitClean
 	}
 	if *listRules {
-		for _, r := range scan.All() {
+		for _, r := range append(scan.All(), pin.Drift{}) {
 			fmt.Fprintf(stdout, "%s  %-18s %s\n", r.ID(), r.Name(), r.Description())
 		}
 		return exitClean
@@ -105,7 +108,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	rules := cfg.Rules(scan.Select(splitList(*disable)))
+	disabled := splitList(*disable)
+	rules := cfg.Rules(scan.Select(disabled))
+	if *pinsPath != "" {
+		pins, pinErr := pin.Load(*pinsPath)
+		if pinErr != nil {
+			return fail(stderr, pinErr)
+		}
+		if drift := (pin.Drift{Pins: pins}); !contains(disabled, drift.ID()) && !contains(disabled, drift.Name()) {
+			rules = append(rules, drift)
+		}
+	}
 	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
 	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
 	if *execServer {
@@ -140,6 +153,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if outFile != nil {
 		if err = outFile.Close(); err != nil {
 			return fail(stderr, err)
+		}
+	}
+
+	// Pins are written only once the report is out, so a run that failed
+	// to report cannot leave behind pins nobody looked at.
+	if *writePins != "" {
+		pins, pinErr := pin.FromTools(tools)
+		if pinErr == nil {
+			pinErr = pins.Write(*writePins)
+		}
+		if pinErr != nil {
+			return fail(stderr, pinErr)
 		}
 	}
 
@@ -185,6 +210,15 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 func fail(stderr io.Writer, err error) int {

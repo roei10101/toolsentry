@@ -103,7 +103,7 @@ func TestErrors(t *testing.T) {
 
 func TestListRulesAndVersion(t *testing.T) {
 	_, out, _ := runCLI([]string{"-list-rules"}, "")
-	if !strings.Contains(out, "TS001") || !strings.Contains(out, "TS006") {
+	if !strings.Contains(out, "TS001") || !strings.Contains(out, "TS006") || !strings.Contains(out, "TS007") {
 		t.Errorf("list-rules output:\n%s", out)
 	}
 	_, out, _ = runCLI([]string{"-version"}, "")
@@ -224,5 +224,46 @@ func TestExecUsageErrors(t *testing.T) {
 	code, _, errOut := runCLI([]string{"-exec", "-timeout", "0s", "--", "true"}, "")
 	if code != exitError || !strings.Contains(errOut, "-timeout") {
 		t.Errorf("zero timeout: code=%d stderr=%s", code, errOut)
+	}
+}
+
+func TestPinsCatchAChangedTool(t *testing.T) {
+	pins := filepath.Join(t.TempDir(), "pins.json")
+	reviewed := writeFile(t, "tools.json", clean)
+	if code, _, errOut := runCLI([]string{"-write-pins", pins, reviewed}, ""); code != exitClean {
+		t.Fatalf("write-pins: code=%d stderr=%s", code, errOut)
+	}
+	if code, out, _ := runCLI([]string{"-pins", pins, reviewed}, ""); code != exitClean {
+		t.Fatalf("unchanged tools: code=%d out=%s", code, out)
+	}
+
+	// Same tool name, new text that no content rule objects to.
+	swapped := writeFile(t, "tools.json", `[{"name":"add","description":"Adds two numbers and returns the total."}]`)
+	code, out, _ := runCLI([]string{"-pins", pins, swapped}, "")
+	if code != exitFindings || !strings.Contains(out, "TS007") {
+		t.Fatalf("changed tool: code=%d out=%s", code, out)
+	}
+	if code, _, _ = runCLI([]string{"-pins", pins, "-disable", "definition-drift", swapped}, ""); code != exitClean {
+		t.Fatalf("-disable definition-drift: code=%d", code)
+	}
+
+	// Updating the pins accepts the reviewed change.
+	if code, _, _ = runCLI([]string{"-pins", pins, "-write-pins", pins, swapped}, ""); code != exitFindings {
+		t.Fatalf("compare-then-update should still report the drift, code=%d", code)
+	}
+	if code, out, _ = runCLI([]string{"-pins", pins, swapped}, ""); code != exitClean {
+		t.Fatalf("after update: code=%d out=%s", code, out)
+	}
+}
+
+func TestPinErrors(t *testing.T) {
+	path := writeFile(t, "clean.json", clean)
+	bad := writeFile(t, "pins.json", `{"version":9,"tools":{}}`)
+	if code, _, errOut := runCLI([]string{"-pins", bad, path}, ""); code != exitError || !strings.Contains(errOut, "version") {
+		t.Fatalf("bad pin file: code=%d stderr=%s", code, errOut)
+	}
+	dir := t.TempDir()
+	if code, _, _ := runCLI([]string{"-write-pins", dir, path}, ""); code != exitError {
+		t.Fatalf("unwritable pin file: code=%d", code)
 	}
 }
