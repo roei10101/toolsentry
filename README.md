@@ -82,6 +82,8 @@ toolsentry [flags] -exec -- <server command>...  (scan a live stdio server)
   -exec                 start the MCP server given after -- and scan its tools
   -timeout duration     with -exec, how long the server gets to list its tools (default 30s)
   -config string        config file (default: .toolsentry.json in the working directory, if present)
+  -pins string          report tools whose definition differs from this pin file (TS007)
+  -write-pins string    after scanning, record the current tool definitions in this pin file
   -o string             write the report to a file instead of stdout
   -list-rules           print the built-in rules
   -version              print the version
@@ -128,6 +130,29 @@ Note that `-exec` **runs the server**, with your user's permissions: only
 point it at code you would be willing to start anyway, or run it in a
 container. Static scanning of a saved `tools/list` file never executes
 anything.
+
+### Pinning reviewed definitions
+
+A server can ship a harmless tool, wait until clients have approved it and
+then change the description (a "rug pull"). The new text may be worded so
+that no content rule fires, so toolsentry can also check that a tool is
+still the one you reviewed:
+
+```bash
+# Once, after reviewing the server's tools: record a fingerprint of each
+toolsentry -write-pins mcp-pins.json -exec -- npx -y some-mcp-server
+
+# On every later run (CI, or before starting the client): compare
+toolsentry -pins mcp-pins.json -exec -- npx -y some-mcp-server
+```
+
+The fingerprint is a SHA-256 of the tool's name, title, description and
+input schema; key order and whitespace in the schema don't count. With
+`-pins`, rule TS007 reports a changed tool as **high** and a tool missing
+from the pin file as **medium**. Removed tools are not reported. After
+reviewing a change, pass both flags with the same file to report the drift
+one last time and record the new definitions. Commit the pin file next to
+the client config so changes show up in code review.
 
 ### Configuration
 
@@ -179,6 +204,7 @@ errors, so a typo cannot quietly switch a suppression off.
 | `TS004` | `exfiltration-hints` | "send ... to https://...", requests to stuff file contents or chat history into a parameter, embedded URLs, webhook and tunnelling services. |
 | `TS005` | `tool-shadowing` | Duplicate tool names across files, look-alike names (`send_emaіl` with a Cyrillic `і`, `read-file` next to `read_file`), names that mix Latin with look-alike Cyrillic or Greek letters, and descriptions that mention another tool by name to change how it behaves. |
 | `TS006` | `obfuscated-text` | Long runs of spaces or newlines that push a payload out of view, and descriptions over 1,500 characters. |
+| `TS007` | `definition-drift` | Only with `-pins`: tools whose definition changed since they were pinned, and tools that were never pinned. |
 
 Severities are `high` (very likely malicious), `medium` (suspicious, worth a
 look) and `low` (hygiene). The rules are heuristics: they are tuned to keep

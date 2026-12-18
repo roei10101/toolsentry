@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-write-pins FILE` records a SHA-256 fingerprint of every scanned tool
+  (name, title, description, input schema), and `-pins FILE` enables
+  TS007 `definition-drift`, which reports tools that changed since they
+  were pinned (high) and tools that were never pinned (medium). This
+  catches a server that swaps a reviewed tool for a poisoned one even
+  when the new text trips no content rule.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added
