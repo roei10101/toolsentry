@@ -39,6 +39,14 @@ type message struct {
 	Error   *RPCError       `json:"error,omitempty"`
 }
 
+// conn is one JSON-RPC exchange with a server, whatever carries it.
+type conn interface {
+	// call sends a request and decodes the matching response into result.
+	call(method string, params any, result any) error
+	// notify sends a notification, which gets no response.
+	notify(method string, params any) error
+}
+
 // session speaks newline-delimited JSON-RPC 2.0, the MCP stdio framing.
 type session struct {
 	dec    *json.Decoder
@@ -92,10 +100,15 @@ func (s *session) call(method string, params any, result any) error {
 	}
 }
 
-// listTools runs the handshake and collects every page of tools/list.
+// listTools runs the handshake over stdio framing and collects every page
+// of tools/list.
 func listTools(r io.Reader, w io.Writer, source string) ([]manifest.Tool, error) {
-	s := newSession(r, w)
+	return fetchTools(newSession(r, w), source)
+}
 
+// fetchTools runs the MCP handshake on s and collects every page of
+// tools/list, tagging each tool with source.
+func fetchTools(s conn, source string) ([]manifest.Tool, error) {
 	var ack json.RawMessage
 	err := s.call("initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
