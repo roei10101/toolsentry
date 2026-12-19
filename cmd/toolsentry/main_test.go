@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -224,6 +226,58 @@ func TestExecUsageErrors(t *testing.T) {
 	code, _, errOut := runCLI([]string{"-exec", "-timeout", "0s", "--", "true"}, "")
 	if code != exitError || !strings.Contains(errOut, "-timeout") {
 		t.Errorf("zero timeout: code=%d stderr=%s", code, errOut)
+	}
+}
+
+func TestURLScansRemoteServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer t0k" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.ID == nil {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		result := `{"protocolVersion":"2025-06-18","capabilities":{"tools":{}}}`
+		if req.Method == "tools/list" {
+			result = poisoned
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, req.ID, result)
+	}))
+	defer srv.Close()
+
+	code, out, errOut := runCLI([]string{"-url", srv.URL, "-header", "Authorization: Bearer t0k"}, "")
+	if code != exitFindings {
+		t.Fatalf("code=%d stderr=%s", code, errOut)
+	}
+	if !strings.Contains(out, "url:"+srv.URL) || !strings.Contains(out, "TS003") || !strings.Contains(out, "in 1 server(s)") {
+		t.Fatalf("out:\n%s", out)
+	}
+
+	code, _, errOut = runCLI([]string{"-url", srv.URL}, "")
+	if code != exitError || !strings.Contains(errOut, "401") {
+		t.Fatalf("without the token: code=%d stderr=%s", code, errOut)
+	}
+}
+
+func TestURLUsageErrors(t *testing.T) {
+	cases := map[string][]string{
+		"with -exec":       {"-url", "http://x", "-exec", "--", "true"},
+		"with files":       {"-url", "http://x", "tools.json"},
+		"header alone":     {"-header", "A: b", "tools.json"},
+		"malformed header": {"-url", "http://x", "-header", "no-colon"},
+		"zero timeout":     {"-url", "http://x", "-timeout", "0s"},
+	}
+	for name, args := range cases {
+		if code, _, _ := runCLI(args, ""); code != exitError {
+			t.Errorf("%s: code=%d, want %d", name, code, exitError)
+		}
 	}
 }
 

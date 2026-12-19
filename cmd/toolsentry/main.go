@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -44,14 +45,26 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	disable := fs.String("disable", "", "comma-separated rule IDs or names to skip")
 	configPath := fs.String("config", "", "config file (default: "+config.FileName+" in the working directory, if present)")
 	execServer := fs.Bool("exec", false, "start the MCP server given after -- and scan the tools it lists over stdio")
-	timeout := fs.Duration("timeout", 30*time.Second, "with -exec, how long the server gets to list its tools")
+	serverURL := fs.String("url", "", "scan the tools listed by the MCP server at this Streamable HTTP endpoint")
+	header := http.Header{}
+	fs.Func("header", "with -url, add an HTTP header to every request, as 'Name: value' (repeatable)", func(v string) error {
+		name, value, ok := strings.Cut(v, ":")
+		name = strings.TrimSpace(name)
+		if !ok || name == "" {
+			return fmt.Errorf("want 'Name: value', got %q", v)
+		}
+		header.Add(name, strings.TrimSpace(value))
+		return nil
+	})
+	timeout := fs.Duration("timeout", 30*time.Second, "with -exec or -url, how long the server gets to list its tools")
 	pinsPath := fs.String("pins", "", "report tools whose definition differs from this pin file (TS007)")
 	writePins := fs.String("write-pins", "", "after scanning, record the current tool definitions in this pin file")
 	listRules := fs.Bool("list-rules", false, "print the built-in rules and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: toolsentry [flags] <file>... (use - for stdin)\n")
-		fmt.Fprintf(stderr, "       toolsentry [flags] -exec -- <server command> [args]...\n\n")
+		fmt.Fprintf(stderr, "       toolsentry [flags] -exec -- <server command> [args]...\n")
+		fmt.Fprintf(stderr, "       toolsentry [flags] -url <endpoint>\n\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -80,21 +93,34 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if fs.NArg() == 0 {
+	isLive := *execServer || *serverURL != ""
+	switch {
+	case *execServer && *serverURL != "":
+		return fail(stderr, errors.New("-exec and -url cannot be combined"))
+	case *serverURL != "" && fs.NArg() > 0:
+		return fail(stderr, errors.New("-url takes no file arguments"))
+	case len(header) > 0 && *serverURL == "":
+		return fail(stderr, errors.New("-header needs -url"))
+	case *serverURL == "" && fs.NArg() == 0:
 		fs.Usage()
 		return exitError
+	case isLive && *timeout <= 0:
+		return fail(stderr, fmt.Errorf("-timeout must be positive, got %s", *timeout))
 	}
 
 	var tools []manifest.Tool
-	if *execServer {
-		if *timeout <= 0 {
-			return fail(stderr, fmt.Errorf("-timeout must be positive, got %s", *timeout))
-		}
+	switch {
+	case *execServer:
 		tools, err = live.Exec(context.Background(), fs.Args(), *timeout)
 		if err != nil {
 			return fail(stderr, err)
 		}
-	} else {
+	case *serverURL != "":
+		tools, err = live.FetchHTTP(context.Background(), *serverURL, header, *timeout)
+		if err != nil {
+			return fail(stderr, err)
+		}
+	default:
 		for _, path := range fs.Args() {
 			loaded, loadErr := load(path, stdin)
 			if loadErr != nil {
@@ -121,7 +147,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
 	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
-	if *execServer {
+	if isLive {
 		sum = report.Summary{Servers: 1, Tools: len(tools)}
 	}
 
