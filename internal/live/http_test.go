@@ -163,6 +163,14 @@ func TestFetchHTTPErrors(t *testing.T) {
 			},
 			want: "401 Unauthorized: missing token",
 		},
+		"html error page": {
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				w.WriteHeader(http.StatusNotFound)
+				io.WriteString(w, "<!DOCTYPE html><p>Cannot POST /nope</p>")
+			},
+			want: "server answered 404 Not Found",
+		},
 		"content type": {
 			handler: func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "text/html")

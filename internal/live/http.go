@@ -258,9 +258,16 @@ func (c *httpConn) close() {
 	}
 }
 
+// statusError describes a failed HTTP exchange. A short plain-text or JSON
+// body usually says why (a missing token, a wrong path) and is quoted; an
+// HTML error page is not, since it would only bury the status line.
 func statusError(resp *http.Response) error {
+	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if mediaType != "text/plain" && mediaType != "application/json" {
+		return fmt.Errorf("server answered %s", resp.Status)
+	}
 	snippet, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLimit))
-	msg := strings.TrimSpace(string(snippet))
+	msg := strings.Join(strings.Fields(string(snippet)), " ")
 	if msg == "" {
 		return fmt.Errorf("server answered %s", resp.Status)
 	}
