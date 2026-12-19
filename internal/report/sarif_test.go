@@ -79,15 +79,17 @@ func TestSARIFSuppression(t *testing.T) {
 }
 
 func TestSARIFLiveServerHasNoFileLocation(t *testing.T) {
-	findings := []scan.Finding{{RuleID: "TS002", Severity: scan.High, Tool: "add", Field: "description", Message: "m", Source: "exec:npx -y server"}}
-	var buf bytes.Buffer
-	if err := SARIF(&buf, findings, scan.All(), "dev"); err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(buf.Bytes(), []byte("physicalLocation")) {
-		t.Fatalf("live finding got a file location:\n%s", buf.String())
-	}
-	if !bytes.Contains(buf.Bytes(), []byte(`"fullyQualifiedName": "add.description"`)) {
-		t.Fatalf("logical location missing:\n%s", buf.String())
+	for _, source := range []string{"exec:npx -y server", "url:https://mcp.example.com/mcp"} {
+		findings := []scan.Finding{{RuleID: "TS002", Severity: scan.High, Tool: "add", Field: "description", Message: "m", Source: source}}
+		var buf bytes.Buffer
+		if err := SARIF(&buf, findings, scan.All(), "dev"); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(buf.Bytes(), []byte("physicalLocation")) {
+			t.Fatalf("%s: live finding got a file location:\n%s", source, buf.String())
+		}
+		if !bytes.Contains(buf.Bytes(), []byte(`"fullyQualifiedName": "add.description"`)) {
+			t.Fatalf("%s: logical location missing:\n%s", source, buf.String())
+		}
 	}
 }

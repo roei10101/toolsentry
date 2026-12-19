@@ -69,9 +69,18 @@ type sarifPhysical struct {
 	} `json:"artifactLocation"`
 }
 
-// execSourcePrefix marks tools listed by a live server (toolsentry -exec)
-// rather than read from a file.
-const execSourcePrefix = "exec:"
+// liveSourcePrefixes mark tools listed by a live server (toolsentry -exec
+// or -url) rather than read from a file.
+var liveSourcePrefixes = []string{"exec:", "url:"}
+
+func isLiveSource(source string) bool {
+	for _, p := range liveSourcePrefixes {
+		if strings.HasPrefix(source, p) {
+			return true
+		}
+	}
+	return false
+}
 
 type sarifLogical struct {
 	Name               string `json:"name"`
@@ -109,9 +118,9 @@ func SARIF(w io.Writer, findings []scan.Finding, rules []scan.Rule, version stri
 			msg += " (" + f.Excerpt + ")"
 		}
 		var loc sarifLocation
-		// A server command line is not a file, and code scanning rejects
-		// it as a URI, so live findings only get the logical location.
-		if !strings.HasPrefix(f.Source, execSourcePrefix) {
+		// A server command line or endpoint is not a file in the
+		// repository, so live findings only get the logical location.
+		if !isLiveSource(f.Source) {
 			loc.PhysicalLocation = &sarifPhysical{}
 			loc.PhysicalLocation.ArtifactLocation.URI = f.Source
 		}
