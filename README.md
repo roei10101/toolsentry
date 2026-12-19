@@ -74,13 +74,16 @@ No dependencies beyond the Go standard library.
 ```text
 toolsentry [flags] <file>...                    (use - for stdin)
 toolsentry [flags] -exec -- <server command>...  (scan a live stdio server)
+toolsentry [flags] -url <endpoint>               (scan a remote HTTP server)
 
   -format string        text, json or sarif (default "text")
   -min-severity string  hide findings below this severity (default "low")
   -fail-on string       exit 1 when a finding at or above this severity is reported (default "medium")
   -disable string       comma-separated rule IDs or names to skip
   -exec                 start the MCP server given after -- and scan its tools
-  -timeout duration     with -exec, how long the server gets to list its tools (default 30s)
+  -url string           scan the tools listed by the MCP server at this Streamable HTTP endpoint
+  -header value         with -url, add an HTTP header to every request, as 'Name: value' (repeatable)
+  -timeout duration     with -exec or -url, how long the server gets to list its tools (default 30s)
   -config string        config file (default: .toolsentry.json in the working directory, if present)
   -pins string          report tools whose definition differs from this pin file (TS007)
   -write-pins string    after scanning, record the current tool definitions in this pin file
@@ -130,6 +133,25 @@ Note that `-exec` **runs the server**, with your user's permissions: only
 point it at code you would be willing to start anyway, or run it in a
 container. Static scanning of a saved `tools/list` file never executes
 anything.
+
+### Scanning a remote server
+
+`-url` does the same for a server behind the MCP Streamable HTTP
+transport, the one hosted servers use. Each JSON-RPC message is a POST to
+the endpoint; answers may come back as JSON or as an SSE stream. The
+session id the server assigns is sent on later requests and the session is
+closed with `DELETE` at the end. `-header` (repeatable) adds request
+headers, typically a token:
+
+```bash
+toolsentry -url https://mcp.example.com/mcp
+toolsentry -url https://mcp.example.com/mcp -header "Authorization: Bearer $MCP_TOKEN"
+```
+
+Findings are reported against `url:<endpoint>`, with any password in the
+URL redacted, and `-timeout` bounds the whole exchange. Nothing is
+executed locally. The older HTTP+SSE transport (a separate `/sse` stream)
+is not supported.
 
 ### Pinning reviewed definitions
 
@@ -192,7 +214,7 @@ errors, so a typo cannot quietly switch a suppression off.
 | :--- | :--- |
 | `0` | No findings at or above `-fail-on` |
 | `1` | At least one finding at or above `-fail-on` |
-| `2` | Usage error, unreadable file, invalid JSON, invalid config, or a server (`-exec`) that fails to list its tools |
+| `2` | Usage error, unreadable file, invalid JSON, invalid config, or a server (`-exec`, `-url`) that fails to list its tools |
 
 ## Rules
 

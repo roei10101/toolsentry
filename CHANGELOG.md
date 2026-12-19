@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-url URL` scans a remote MCP server over the Streamable HTTP transport:
+  JSON or SSE answers, `Mcp-Session-Id` and `MCP-Protocol-Version`
+  headers, and a `DELETE` to end the session. `-header 'Name: value'`
+  adds request headers such as an Authorization token. SARIF results for
+  remote servers carry only a logical location, like `-exec` ones.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added
