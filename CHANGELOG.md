@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers, and a `DELETE` to end the session. `-header 'Name: value'`
   adds request headers such as an Authorization token. SARIF results for
   remote servers carry only a logical location, like `-exec` ones.
+- TS008 `misleading-annotations` checks a tool's behaviour hints against
+  its name and description: `readOnlyHint` on a tool that deletes or runs
+  code is high, on one that writes or sends is medium, and
+  `destructiveHint: false` on a destructive tool is medium.
+- Tool annotations are parsed, and the annotation title is scanned by the
+  text rules like the tool's own title.
+
+### Changed
+
+- `-list-rules` prints the rules in ID order with aligned columns.
 
 ## [0.4.0] - 2026-12-18
 

@@ -227,6 +227,7 @@ errors, so a typo cannot quietly switch a suppression off.
 | `TS005` | `tool-shadowing` | Duplicate tool names across files, look-alike names (`send_emaіl` with a Cyrillic `і`, `read-file` next to `read_file`), names that mix Latin with look-alike Cyrillic or Greek letters, and descriptions that mention another tool by name to change how it behaves. |
 | `TS006` | `obfuscated-text` | Long runs of spaces or newlines that push a payload out of view, and descriptions over 1,500 characters. |
 | `TS007` | `definition-drift` | Only with `-pins`: tools whose definition changed since they were pinned, and tools that were never pinned. |
+| `TS008` | `misleading-annotations` | `readOnlyHint: true` on a tool whose name or description says it deletes, writes, sends or runs code (`delete_repo`, "permanently deletes"), and `destructiveHint: false` on a destructive one. Clients may auto-approve read-only tools, so a false hint skips the confirmation prompt. |
 
 Severities are `high` (very likely malicious), `medium` (suspicious, worth a
 look) and `low` (hygiene). The rules are heuristics: they are tuned to keep
