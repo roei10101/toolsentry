@@ -9,6 +9,7 @@ func All() []Rule {
 		Exfiltration,
 		Shadowing{},
 		Obfuscation{},
+		Annotations{},
 	}
 }
 
