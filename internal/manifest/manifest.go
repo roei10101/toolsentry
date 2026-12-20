@@ -16,9 +16,22 @@ type Tool struct {
 	Title       string          `json:"title,omitempty"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	Annotations *Annotations    `json:"annotations,omitempty"`
 
 	// Source is the file (or "-" for stdin) the tool was loaded from.
 	Source string `json:"-"`
+}
+
+// Annotations are the behaviour hints a server attaches to a tool. Clients
+// use them to decide what to show or auto-approve, but the server writes
+// them, so they are claims to check rather than facts. A nil hint was not
+// set; the spec defaults differ per hint.
+type Annotations struct {
+	Title           string `json:"title,omitempty"`
+	ReadOnlyHint    *bool  `json:"readOnlyHint,omitempty"`
+	DestructiveHint *bool  `json:"destructiveHint,omitempty"`
+	IdempotentHint  *bool  `json:"idempotentHint,omitempty"`
+	OpenWorldHint   *bool  `json:"openWorldHint,omitempty"`
 }
 
 // ErrNoTools is returned when the input parses but holds no tool list.

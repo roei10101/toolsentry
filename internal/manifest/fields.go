@@ -14,7 +14,8 @@ type Field struct {
 }
 
 // Fields returns every model-visible string of a tool: its name, title,
-// description, and the titles and descriptions nested in its input schema.
+// description, the title in its annotations, and the titles and
+// descriptions nested in its input schema.
 // The order is stable so reports are reproducible.
 func (t Tool) Fields() []Field {
 	fields := []Field{{Path: "name", Value: t.Name}}
@@ -23,6 +24,9 @@ func (t Tool) Fields() []Field {
 	}
 	if t.Description != "" {
 		fields = append(fields, Field{Path: "description", Value: t.Description})
+	}
+	if t.Annotations != nil && t.Annotations.Title != "" {
+		fields = append(fields, Field{Path: "annotations.title", Value: t.Annotations.Title})
 	}
 	if len(t.InputSchema) > 0 {
 		var schema any

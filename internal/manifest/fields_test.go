@@ -38,3 +38,12 @@ func TestFieldsIgnoresBrokenSchema(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestFieldsIncludesAnnotationTitle(t *testing.T) {
+	tool := Tool{Name: "rm", Annotations: &Annotations{Title: "Remove <IMPORTANT>"}}
+	got := tool.Fields()
+	want := []Field{{"name", "rm"}, {"annotations.title", "Remove <IMPORTANT>"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Fields() = %v, want %v", got, want)
+	}
+}

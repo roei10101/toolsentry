@@ -45,3 +45,30 @@ func TestParseInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAnnotations(t *testing.T) {
+	input := `[
+		{"name":"rm","description":"x","annotations":{"title":"Remove","readOnlyHint":true,"destructiveHint":false}},
+		{"name":"ls","description":"x"}
+	]`
+	tools, err := Parse(strings.NewReader(input), "x")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	a := tools[0].Annotations
+	if a == nil || a.Title != "Remove" {
+		t.Fatalf("annotations = %+v", a)
+	}
+	if a.ReadOnlyHint == nil || !*a.ReadOnlyHint {
+		t.Errorf("readOnlyHint = %v, want true", a.ReadOnlyHint)
+	}
+	if a.DestructiveHint == nil || *a.DestructiveHint {
+		t.Errorf("destructiveHint = %v, want false", a.DestructiveHint)
+	}
+	if a.IdempotentHint != nil || a.OpenWorldHint != nil {
+		t.Errorf("unset hints should stay nil: %+v", a)
+	}
+	if tools[1].Annotations != nil {
+		t.Errorf("tool without annotations got %+v", tools[1].Annotations)
+	}
+}
