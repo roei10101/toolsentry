@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `-list-rules` prints the rules in ID order with aligned columns.
+- Pin fingerprints now include tool annotations, so changing only a
+  behaviour hint is reported by TS007. Tools without annotations hash as
+  before; pins for tools that have annotations need to be written again
+  once with `-write-pins`.
 
 ## [0.4.0] - 2026-12-18
 

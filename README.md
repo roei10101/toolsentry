@@ -168,8 +168,10 @@ toolsentry -write-pins mcp-pins.json -exec -- npx -y some-mcp-server
 toolsentry -pins mcp-pins.json -exec -- npx -y some-mcp-server
 ```
 
-The fingerprint is a SHA-256 of the tool's name, title, description and
-input schema; key order and whitespace in the schema don't count. With
+The fingerprint is a SHA-256 of the tool's name, title, description,
+input schema and annotations; key order and whitespace in the schema don't
+count. A server that only flips `readOnlyHint` to get a tool auto-approved
+still shows up as drift. With
 `-pins`, rule TS007 reports a changed tool as **high** and a tool missing
 from the pin file as **medium**. Removed tools are not reported. After
 reviewing a change, pass both flags with the same file to report the drift
