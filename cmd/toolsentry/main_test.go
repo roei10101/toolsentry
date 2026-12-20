@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -107,6 +108,10 @@ func TestListRulesAndVersion(t *testing.T) {
 	_, out, _ := runCLI([]string{"-list-rules"}, "")
 	if !strings.Contains(out, "TS001") || !strings.Contains(out, "TS006") || !strings.Contains(out, "TS007") {
 		t.Errorf("list-rules output:\n%s", out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if !sort.StringsAreSorted(lines) {
+		t.Errorf("rules not listed in ID order:\n%s", out)
 	}
 	_, out, _ = runCLI([]string{"-version"}, "")
 	if !strings.HasPrefix(out, "toolsentry ") {

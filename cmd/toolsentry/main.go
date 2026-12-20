@@ -10,7 +10,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/roei10101/toolsentry/internal/config"
@@ -79,8 +81,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitClean
 	}
 	if *listRules {
-		for _, r := range append(scan.All(), pin.Drift{}) {
-			fmt.Fprintf(stdout, "%s  %-18s %s\n", r.ID(), r.Name(), r.Description())
+		rules := append(scan.All(), pin.Drift{})
+		sort.Slice(rules, func(i, j int) bool { return rules[i].ID() < rules[j].ID() })
+		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+		for _, r := range rules {
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", r.ID(), r.Name(), r.Description())
+		}
+		if err := tw.Flush(); err != nil {
+			return fail(stderr, err)
 		}
 		return exitClean
 	}
