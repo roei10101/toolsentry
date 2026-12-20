@@ -45,6 +45,42 @@ func TestHashIgnoresSchemaFormattingButNotContent(t *testing.T) {
 	}
 }
 
+// The hash of a tool without annotations must not change between releases,
+// or every pin file written by an older toolsentry would report drift.
+func TestHashIsStableForToolsWithoutAnnotations(t *testing.T) {
+	const want = "sha256:78765b3cf57cd3686d0f237c5790bf9f010cf1b34dc41a7d8a0961ce46655ec5"
+	plain := tool("add", "Adds two numbers.", `{"type":"object","properties":{"a":{"type":"number"}}}`)
+	if got := mustHash(t, plain); got != want {
+		t.Fatalf("hash = %s, want %s", got, want)
+	}
+	plain.Annotations = &manifest.Annotations{}
+	if got := mustHash(t, plain); got != want {
+		t.Fatalf("empty annotations changed the hash: %s", got)
+	}
+}
+
+func TestHashCoversAnnotations(t *testing.T) {
+	yes, no := true, false
+	base := tool("delete_file", "Deletes a file.", "")
+	plain := mustHash(t, base)
+
+	seen := map[string]bool{plain: true}
+	for _, a := range []manifest.Annotations{
+		{ReadOnlyHint: &yes},
+		{ReadOnlyHint: &no},
+		{DestructiveHint: &no},
+		{Title: "Delete"},
+	} {
+		withHint := base
+		withHint.Annotations = &a
+		h := mustHash(t, withHint)
+		if seen[h] {
+			t.Errorf("annotations %+v did not produce a new hash", a)
+		}
+		seen[h] = true
+	}
+}
+
 func TestHashWithoutSchema(t *testing.T) {
 	if mustHash(t, tool("add", "Adds.", "")) == mustHash(t, tool("add", "Adds.", `{}`)) {
 		t.Fatal("a missing schema and an empty schema should differ")

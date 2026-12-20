@@ -30,9 +30,14 @@ type File struct {
 	Tools   map[string]string `json:"tools"`
 }
 
-// Hash fingerprints the parts of a tool the model reads: name, title,
-// description and input schema. The schema is decoded and re-encoded so
-// that key order and whitespace do not count as a change.
+// Hash fingerprints the parts of a tool the model or the client acts on:
+// name, title, description, input schema and annotations. The schema is
+// decoded and re-encoded so that key order and whitespace do not count as
+// a change.
+//
+// Annotations are left out of the hashed object when the tool has none, so
+// pins written before they were hashed stay valid for such tools. A server
+// that later adds readOnlyHint to get a tool auto-approved changes the hash.
 func Hash(t manifest.Tool) (string, error) {
 	var schema any
 	if len(bytes.TrimSpace(t.InputSchema)) > 0 {
@@ -40,12 +45,17 @@ func Hash(t manifest.Tool) (string, error) {
 			return "", fmt.Errorf("tool %q: input schema: %w", t.Name, err)
 		}
 	}
+	annotations := t.Annotations
+	if annotations != nil && *annotations == (manifest.Annotations{}) {
+		annotations = nil
+	}
 	canonical, err := json.Marshal(struct {
-		Name        string `json:"name"`
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		InputSchema any    `json:"inputSchema"`
-	}{t.Name, t.Title, t.Description, schema})
+		Name        string                `json:"name"`
+		Title       string                `json:"title"`
+		Description string                `json:"description"`
+		InputSchema any                   `json:"inputSchema"`
+		Annotations *manifest.Annotations `json:"annotations,omitempty"`
+	}{t.Name, t.Title, t.Description, schema, annotations})
 	if err != nil {
 		return "", err
 	}
