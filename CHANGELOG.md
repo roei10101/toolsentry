@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A composite GitHub Action (`action.yml`) that scans manifests, uploads
+  the SARIF report to code scanning and fails the job on findings at or
+  above `fail-on`.
+- A pre-commit hook (`.pre-commit-hooks.yaml`) for saved tool lists.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

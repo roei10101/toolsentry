@@ -239,20 +239,57 @@ proof of safety.
 
 ## CI and GitHub code scanning
 
-`-format sarif` produces a SARIF 2.1.0 log that GitHub code scanning can
-display on the scanned manifest files:
+The repository is also a composite action. It builds the scanner from the
+ref you pin, uploads a SARIF report to code scanning and then fails the job
+if a finding is at or above `fail-on`:
 
 ```yaml
-- name: Scan MCP tool manifests
-  run: |
-    go install github.com/roei10101/toolsentry/cmd/toolsentry@latest
-    toolsentry -format sarif -o toolsentry.sarif mcp/*.json
+permissions:
+  contents: read
+  security-events: write # only for the SARIF upload
 
-- uses: github/codeql-action/upload-sarif@v4
-  if: always()
-  with:
-    sarif_file: toolsentry.sarif
+steps:
+  - uses: actions/checkout@v7
+  - uses: roei10101/toolsentry@bb268d73c1ef0b812d7fbd7c9ca719da00f64c71
+    with:
+      files: |
+        mcp/*.json
+        servers/**/tools.json
 ```
+
+The action is newer than v0.5.0, so pin a commit until the next release.
+
+| Input | Default | |
+| :--- | :--- | :--- |
+| `files` | *required* | Manifests to scan, one path or glob per line. Matching nothing is an error |
+| `fail-on` | `medium` | Severity that fails the job |
+| `min-severity` | `low` | Leave out findings below this severity |
+| `disable` | | Rule IDs or names to skip |
+| `config`, `pins` | | Same as the `-config` and `-pins` flags |
+| `upload-sarif` | `true` | Set to `false` to skip code scanning and its permission |
+| `sarif-file` | `toolsentry.sarif` | Where the report is written |
+| `category` | `toolsentry` | Code scanning category, for several scans in one workflow |
+
+The outputs are `findings` (a count, without suppressed ones) and
+`sarif-file`. On another CI system, `-format sarif -o toolsentry.sarif`
+writes the same SARIF 2.1.0 log.
+
+## pre-commit
+
+With [pre-commit](https://pre-commit.com), saved tool lists are scanned
+before they are committed:
+
+```yaml
+repos:
+  - repo: https://github.com/roei10101/toolsentry
+    rev: bb268d73c1ef0b812d7fbd7c9ca719da00f64c71
+    hooks:
+      - id: toolsentry
+```
+
+The hook looks at files named `tools.json`, or ending in `.tools.json`,
+`-tools.json` or `_tools.json`. Set `files` to match other names, and
+`args` to pass flags such as `[-fail-on, high]`.
 
 ## Development
 
