@@ -1,0 +1,11 @@
+- id: toolsentry
+  name: toolsentry
+  description: Scan saved MCP tool lists for poisoning and hidden instructions
+  language: golang
+  entry: toolsentry
+  # JSON files are mostly not tool lists, and toolsentry reports those as
+  # errors, so match only the name a saved tools/list result usually has.
+  # Set `files` to scan others.
+  files: (^|[/._-])tools\.json$
+  # One process sees every file, which the cross-server checks need.
+  require_serial: true
