@@ -63,6 +63,40 @@ jobs:
             echo "expected findings in poisoned.json" && exit 1
           fi
 
+  # Runs action.yml the way a workflow would: a clean manifest passes, and
+  # the poisoned one is reported and trips the gate.
+  action:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Clean manifest passes
+        uses: ./
+        with:
+          files: examples/clean.json
+          upload-sarif: "false"
+
+      - name: Poisoned manifest
+        id: poisoned
+        continue-on-error: true
+        uses: ./
+        with:
+          files: examples/*.json
+          upload-sarif: "false"
+          sarif-file: poisoned.sarif
+
+      - name: Findings are counted and the gate fails
+        env:
+          FINDINGS: ${{ steps.poisoned.outputs.findings }}
+          OUTCOME: ${{ steps.poisoned.outcome }}
+        run: |
+          test "$FINDINGS" -gt 0
+          test "$OUTCOME" = failure
+
   playground:
     runs-on: ubuntu-latest
     timeout-minutes: 10
