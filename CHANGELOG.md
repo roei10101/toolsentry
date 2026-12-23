@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the SARIF report to code scanning and fails the job on findings at or
   above `fail-on`.
 - A pre-commit hook (`.pre-commit-hooks.yaml`) for saved tool lists.
+- Findings in files carry a line number: `(line N)` in the text report,
+  `line` in JSON and `region.startLine` in SARIF, so code scanning
+  annotates the offending line instead of the top of the manifest.
 
 ## [0.5.0] - 2026-12-20
 
