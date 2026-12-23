@@ -20,6 +20,9 @@ type Tool struct {
 
 	// Source is the file (or "-" for stdin) the tool was loaded from.
 	Source string `json:"-"`
+
+	// lines locates the tool's values in Source; see Line.
+	lines lineIndex
 }
 
 // Annotations are the behaviour hints a server attaches to a tool. Clients
@@ -47,6 +50,7 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", source, err)
 	}
+	raw := data // untrimmed, so line numbers count from the top of the file
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return nil, fmt.Errorf("%s: %w", source, ErrNoTools)
@@ -79,8 +83,14 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 	if len(tools) == 0 {
 		return nil, fmt.Errorf("%s: %w", source, ErrNoTools)
 	}
+	lines := indexLines(raw)
 	for i := range tools {
 		tools[i].Source = source
+		// The counts differ only for documents with repeated or oddly
+		// cased keys; no line is better than one from another tool.
+		if len(lines) == len(tools) {
+			tools[i].lines = lines[i]
+		}
 	}
 	return tools, nil
 }
