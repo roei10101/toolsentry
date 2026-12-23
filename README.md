@@ -47,7 +47,7 @@ attached to every [release](https://github.com/roei10101/toolsentry/releases),
 with a `checksums.txt` to verify them:
 
 ```bash
-v=0.5.0
+v=0.6.0
 curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/toolsentry_${v}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -255,14 +255,12 @@ permissions:
 
 steps:
   - uses: actions/checkout@v7
-  - uses: roei10101/toolsentry@bb268d73c1ef0b812d7fbd7c9ca719da00f64c71
+  - uses: roei10101/toolsentry@v0.6.0
     with:
       files: |
         mcp/*.json
         servers/**/tools.json
 ```
-
-The action is newer than v0.5.0, so pin a commit until the next release.
 
 | Input | Default | |
 | :--- | :--- | :--- |
@@ -287,7 +285,7 @@ before they are committed:
 ```yaml
 repos:
   - repo: https://github.com/roei10101/toolsentry
-    rev: bb268d73c1ef0b812d7fbd7c9ca719da00f64c71
+    rev: v0.6.0
     hooks:
       - id: toolsentry
 ```
