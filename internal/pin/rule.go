@@ -33,7 +33,7 @@ func (r Drift) Check(tools []manifest.Tool) []scan.Finding {
 			continue
 		}
 		seen[t.Name] = true
-		f := scan.Finding{RuleID: r.ID(), Tool: t.Name, Field: "definition", Source: t.Source}
+		f := scan.Finding{RuleID: r.ID(), Tool: t.Name, Field: "definition", Source: t.Source, Line: t.Line("definition")}
 		pinned, ok := r.Pins.Tools[t.Name]
 		if !ok {
 			f.Severity = scan.Medium

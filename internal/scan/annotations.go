@@ -102,14 +102,14 @@ func (r Annotations) Check(tools []manifest.Tool) []Finding {
 			}
 			out = append(out, Finding{
 				RuleID: r.ID(), Severity: sev,
-				Tool: t.Name, Field: "annotations.readOnlyHint", Source: t.Source,
+				Tool: t.Name, Field: "annotations.readOnlyHint", Source: t.Source, Line: t.Line("annotations.readOnlyHint"),
 				Message: fmt.Sprintf("is marked read-only but %s (%q)", does, verb),
 				Excerpt: t.Name,
 			})
 		case isFalse(a.DestructiveHint) && kind == verbDestroy:
 			out = append(out, Finding{
 				RuleID: r.ID(), Severity: Medium,
-				Tool: t.Name, Field: "annotations.destructiveHint", Source: t.Source,
+				Tool: t.Name, Field: "annotations.destructiveHint", Source: t.Source, Line: t.Line("annotations.destructiveHint"),
 				Message: fmt.Sprintf("is marked non-destructive but is destructive (%q)", verb),
 				Excerpt: t.Name,
 			})

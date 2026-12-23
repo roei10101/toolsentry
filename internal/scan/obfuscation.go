@@ -46,7 +46,7 @@ func (r Obfuscation) Check(tools []manifest.Tool) []Finding {
 				}
 				out = append(out, Finding{
 					RuleID: r.ID(), Severity: Medium,
-					Tool: t.Name, Field: f.Path, Source: t.Source,
+					Tool: t.Name, Field: f.Path, Source: t.Source, Line: t.Line(f.Path),
 					Message: "uses whitespace padding to push text out of view",
 					Excerpt: excerpt(f.Value, loc[1], 80),
 				})
@@ -56,7 +56,7 @@ func (r Obfuscation) Check(tools []manifest.Tool) []Finding {
 		if n := utf8.RuneCountInString(t.Description); n > MaxDescriptionRunes {
 			out = append(out, Finding{
 				RuleID: r.ID(), Severity: Low,
-				Tool: t.Name, Field: "description", Source: t.Source,
+				Tool: t.Name, Field: "description", Source: t.Source, Line: t.Line("description"),
 				Message: fmt.Sprintf("description is %d characters long (limit %d)", n, MaxDescriptionRunes),
 			})
 		}

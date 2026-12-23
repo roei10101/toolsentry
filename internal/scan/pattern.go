@@ -46,7 +46,7 @@ func (r patternRule) Check(tools []manifest.Tool) []Finding {
 				}
 				out = append(out, Finding{
 					RuleID: r.id, Severity: pat.severity,
-					Tool: t.Name, Field: f.Path, Source: t.Source,
+					Tool: t.Name, Field: f.Path, Source: t.Source, Line: t.Line(f.Path),
 					Message: pat.message,
 					Excerpt: excerpt(text, loc[0], 80),
 				})

@@ -52,8 +52,11 @@ type Finding struct {
 	Tool     string   `json:"tool"`
 	Field    string   `json:"field"`
 	Source   string   `json:"source"`
-	Message  string   `json:"message"`
-	Excerpt  string   `json:"excerpt,omitempty"`
+	// Line is where Field is in Source, counted from 1. It is 0 when the
+	// tool did not come from a file.
+	Line    int    `json:"line,omitempty"`
+	Message string `json:"message"`
+	Excerpt string `json:"excerpt,omitempty"`
 	// Suppressed marks a finding that a config file waived. It stays in
 	// machine-readable output so the waiver is auditable, but it is not
 	// shown in text reports and does not fail the run.

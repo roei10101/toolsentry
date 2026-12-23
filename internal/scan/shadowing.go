@@ -45,7 +45,7 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 		reported[key] = true
 		out = append(out, Finding{
 			RuleID: r.ID(), Severity: High,
-			Tool: t.Name, Field: "name", Source: t.Source,
+			Tool: t.Name, Field: "name", Source: t.Source, Line: t.Line("name"),
 			Message: fmt.Sprintf("tool name is defined %d times (%s)", len(bySource[key]), strings.Join(bySource[key], ", ")),
 		})
 	}
@@ -88,7 +88,7 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 				}
 				out = append(out, Finding{
 					RuleID: r.ID(), Severity: Medium,
-					Tool: t.Name, Field: f.Path, Source: t.Source,
+					Tool: t.Name, Field: f.Path, Source: t.Source, Line: t.Line(f.Path),
 					Message: fmt.Sprintf("references another tool %q", other.Name),
 					Excerpt: excerpt(f.Value, loc[0], 80),
 				})
@@ -128,7 +128,7 @@ func (r Shadowing) lookAlikes(tools []manifest.Tool) []Finding {
 		}
 		out = append(out, Finding{
 			RuleID: r.ID(), Severity: sev,
-			Tool: t.Name, Field: "name", Source: t.Source,
+			Tool: t.Name, Field: "name", Source: t.Source, Line: t.Line("name"),
 			Message: fmt.Sprintf("tool name looks like %q (%s) but %s", orig.Name, orig.Source, how),
 		})
 	}
@@ -158,7 +158,7 @@ func (r Shadowing) mixedScripts(tools []manifest.Tool, already []Finding) []Find
 		skip[t.Name] = true
 		out = append(out, Finding{
 			RuleID: r.ID(), Severity: Medium,
-			Tool: t.Name, Field: "name", Source: t.Source,
+			Tool: t.Name, Field: "name", Source: t.Source, Line: t.Line("name"),
 			Message: fmt.Sprintf("tool name mixes %s letters (%s)", strings.Join(scripts, " and "), nonASCII(t.Name)),
 		})
 	}

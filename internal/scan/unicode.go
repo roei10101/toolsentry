@@ -41,7 +41,7 @@ func (r HiddenUnicode) Check(tools []manifest.Tool) []Finding {
 			}
 			out = append(out, Finding{
 				RuleID: r.ID(), Severity: High,
-				Tool: t.Name, Field: f.Path, Source: t.Source,
+				Tool: t.Name, Field: f.Path, Source: t.Source, Line: t.Line(f.Path),
 				Message: msg, Excerpt: ex,
 			})
 		}
