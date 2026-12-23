@@ -67,6 +67,13 @@ type sarifPhysical struct {
 	ArtifactLocation struct {
 		URI string `json:"uri"`
 	} `json:"artifactLocation"`
+	Region *sarifRegion `json:"region,omitempty"`
+}
+
+// sarifRegion is what makes code scanning annotate the offending line
+// instead of the top of the file.
+type sarifRegion struct {
+	StartLine int `json:"startLine"`
 }
 
 // liveSourcePrefixes mark tools listed by a live server (toolsentry -exec
@@ -123,6 +130,9 @@ func SARIF(w io.Writer, findings []scan.Finding, rules []scan.Rule, version stri
 		if !isLiveSource(f.Source) {
 			loc.PhysicalLocation = &sarifPhysical{}
 			loc.PhysicalLocation.ArtifactLocation.URI = f.Source
+			if f.Line > 0 {
+				loc.PhysicalLocation.Region = &sarifRegion{StartLine: f.Line}
+			}
 		}
 		loc.LogicalLocations = []sarifLogical{{
 			Name: f.Tool, FullyQualifiedName: f.Tool + "." + f.Field, Kind: "member",

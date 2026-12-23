@@ -93,3 +93,34 @@ func TestSARIFLiveServerHasNoFileLocation(t *testing.T) {
 		}
 	}
 }
+
+func TestSARIFRegion(t *testing.T) {
+	findings := append([]scan.Finding{}, sample...)
+	findings[0].Line = 9
+	var buf bytes.Buffer
+	if err := SARIF(&buf, findings, scan.All(), "dev"); err != nil {
+		t.Fatal(err)
+	}
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				Locations []struct {
+					PhysicalLocation struct {
+						Region *struct{ StartLine int }
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(buf.Bytes(), &log); err != nil {
+		t.Fatal(err)
+	}
+	res := log.Runs[0].Results
+	if r := res[0].Locations[0].PhysicalLocation.Region; r == nil || r.StartLine != 9 {
+		t.Errorf("region = %+v, want line 9", r)
+	}
+	// startLine has a minimum of 1, so an unknown line has no region.
+	if r := res[1].Locations[0].PhysicalLocation.Region; r != nil {
+		t.Errorf("finding without a line got region %+v", r)
+	}
+}
