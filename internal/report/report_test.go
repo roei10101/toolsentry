@@ -129,3 +129,17 @@ func TestTextSummaryNamesServers(t *testing.T) {
 		t.Fatalf("got %q", buf.String())
 	}
 }
+
+func TestTextShowsLine(t *testing.T) {
+	findings := append([]scan.Finding{}, sample...)
+	findings[0].Line = 9
+	var buf bytes.Buffer
+	if err := Text(&buf, findings, Summary{Files: 1, Tools: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"description (line 9): tries", "description: contains a URL"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, buf.String())
+		}
+	}
+}

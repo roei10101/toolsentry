@@ -38,7 +38,11 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 			fmt.Fprintf(&b, "%s: tool %q\n", printable(f.Source), f.Tool)
 			last = key
 		}
-		fmt.Fprintf(&b, "  %-6s %s  %s: %s\n", strings.ToUpper(f.Severity.String()), f.RuleID, printable(f.Field), printable(f.Message))
+		field := printable(f.Field)
+		if f.Line > 0 {
+			field += fmt.Sprintf(" (line %d)", f.Line)
+		}
+		fmt.Fprintf(&b, "  %-6s %s  %s: %s\n", strings.ToUpper(f.Severity.String()), f.RuleID, field, printable(f.Message))
 		if f.Excerpt != "" {
 			fmt.Fprintf(&b, "         > %s\n", printable(f.Excerpt))
 		}
