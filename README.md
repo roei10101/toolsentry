@@ -76,7 +76,7 @@ toolsentry [flags] <file>...                    (use - for stdin)
 toolsentry [flags] -exec -- <server command>...  (scan a live stdio server)
 toolsentry [flags] -url <endpoint>               (scan a remote HTTP server)
 
-  -format string        text, json or sarif (default "text")
+  -format string        text, json, sarif or markdown (default "text")
   -min-severity string  hide findings below this severity (default "low")
   -fail-on string       exit 1 when a finding at or above this severity is reported (default "medium")
   -disable string       comma-separated rule IDs or names to skip
@@ -294,9 +294,13 @@ steps:
 | `sarif-file` | `toolsentry.sarif` | Where the report is written |
 | `category` | `toolsentry` | Code scanning category, for several scans in one workflow |
 
-The outputs are `findings` (a count, without suppressed ones) and
-`sarif-file`. On another CI system, `-format sarif -o toolsentry.sarif`
-writes the same SARIF 2.1.0 log.
+The findings are also listed in the job summary. The outputs are `findings`
+(a count, without suppressed ones) and `sarif-file`. On another CI system,
+`-format sarif -o toolsentry.sarif` writes the same SARIF 2.1.0 log.
+
+`-format markdown` prints the table from the job summary, for a pull request
+comment for example. Text taken from a manifest appears only in code spans
+there, so a poisoned description cannot add links, images or mentions to it.
 
 ## pre-commit
 
@@ -332,7 +336,7 @@ cmd/toolsentry/      CLI entry point and flag handling
 internal/manifest/   parsing tool lists and extracting model-visible text
 internal/live/       fetching tools/list from a running server over stdio
 internal/scan/       rule engine and the built-in rules
-internal/report/     text, JSON and SARIF renderers
+internal/report/     text, JSON, SARIF and Markdown renderers
 examples/            clean and poisoned manifests used in tests and CI
 web/playground/      the scanner compiled to WebAssembly, with a static page
 ```

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-format markdown` writes the findings as a table for job summaries and
+  pull request comments. Scanned text is kept in code spans, so it cannot
+  add links, images or mentions.
+
+### Changed
+
+- The GitHub Action lists the findings in the job summary, not only their
+  number.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

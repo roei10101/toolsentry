@@ -91,7 +91,7 @@ runs:
           exit 2
         fi
 
-        args=(-format sarif -o "$SARIF_FILE" -min-severity "$INPUT_MIN_SEVERITY" -fail-on "$INPUT_FAIL_ON")
+        args=(-min-severity "$INPUT_MIN_SEVERITY" -fail-on "$INPUT_FAIL_ON")
         [ -z "$INPUT_DISABLE" ] || args+=(-disable "$INPUT_DISABLE")
         [ -z "$INPUT_CONFIG" ] || args+=(-config "$INPUT_CONFIG")
         [ -z "$INPUT_PINS" ] || args+=(-pins "$INPUT_PINS")
@@ -99,7 +99,7 @@ runs:
         # Exit 1 means the gate tripped. Keep going so the report is still
         # uploaded, and fail in the last step instead.
         code=0
-        "$RUNNER_TEMP/toolsentry" "${args[@]}" -- "${files[@]}" || code=$?
+        "$RUNNER_TEMP/toolsentry" "${args[@]}" -format sarif -o "$SARIF_FILE" -- "${files[@]}" || code=$?
         if [ "$code" -gt 1 ]; then
           exit "$code"
         fi
@@ -107,7 +107,9 @@ runs:
         findings=$(jq '[.runs[].results[] | select((.suppressions // []) | length == 0)] | length' "$SARIF_FILE")
         echo "findings=$findings" >> "$GITHUB_OUTPUT"
         echo "gate=$code" >> "$GITHUB_OUTPUT"
-        echo "### toolsentry: $findings finding(s) in ${#files[@]} file(s)" >> "$GITHUB_STEP_SUMMARY"
+
+        # The gate was decided above; this run only renders the summary.
+        "$RUNNER_TEMP/toolsentry" "${args[@]}" -format markdown -- "${files[@]}" >> "$GITHUB_STEP_SUMMARY" || [ $? -eq 1 ]
 
     - name: Upload SARIF
       if: inputs.upload-sarif == 'true'
