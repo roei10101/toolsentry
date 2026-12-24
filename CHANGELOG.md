@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Server instructions, the text a server returns from `initialize` and
+  clients add to the system prompt, are scanned with `-exec`, `-url` and
+  in files that hold an `instructions` string. TS005 reports instructions
+  that name another server's tool.
+- `-write-pins` records server instructions and `-pins` reports a change
+  as high. With an existing pin file, a server that has instructions gets
+  a medium finding until the pins are updated.
+
 ### Fixed
 
 - `toolsentry -version` prints the module version when installed with

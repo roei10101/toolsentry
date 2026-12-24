@@ -97,10 +97,29 @@ Input can be any of the shapes MCP tooling produces:
 - a bare array of tools: `[{"name": ..., "description": ..., "inputSchema": ...}]`
 - a `tools/list` result: `{"tools": [...]}`
 - a full JSON-RPC response: `{"jsonrpc": "2.0", "result": {"tools": [...]}}`
+- an `initialize` result, for its `instructions`, alone or merged with the
+  tool list: `{"instructions": "...", "tools": [...]}`
 
 Every model-visible string is scanned: the tool name, title and description,
 plus every `title` and `description` nested in the input schema. Parameter
 descriptions are a common hiding place.
+
+### Server instructions
+
+A server can also return `instructions` when a client connects. Clients
+typically add that text to the system prompt, so it reaches the model even
+if no tool is ever called. `-exec` and `-url` scan it along with the tools,
+and findings are listed under `server instructions`.
+
+Instructions are supposed to address the model, so the three TS002 patterns
+for ordinary guidance ("you should always...", "before using this tool...",
+"this is important") do not apply to them. Overrides, secrecy, covert
+actions and pseudo-system tags still do, as do the rules for hidden text,
+credential files and exfiltration. TS005 reports instructions that name a
+tool of another server in the same scan. To waive a finding in the config
+file, use `"tool": "(server instructions)"`.
+
+### Line numbers
 
 For files, each finding names the line it is on: `(line 31)` in the text
 report, `line` in JSON and a region in SARIF, so code scanning annotates
@@ -176,7 +195,9 @@ toolsentry -pins mcp-pins.json -exec -- npx -y some-mcp-server
 The fingerprint is a SHA-256 of the tool's name, title, description,
 input schema and annotations; key order and whitespace in the schema don't
 count. A server that only flips `readOnlyHint` to get a tool auto-approved
-still shows up as drift. With
+still shows up as drift. The server's instructions are pinned as well; pin
+files written before v0.7.0 lack them, so the first scan with one reports
+them as not pinned (medium) until the pins are updated. With
 `-pins`, rule TS007 reports a changed tool as **high** and a tool missing
 from the pin file as **medium**. Removed tools are not reported. After
 reviewing a change, pass both flags with the same file to report the drift
