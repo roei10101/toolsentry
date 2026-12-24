@@ -7,7 +7,8 @@ import (
 
 // Drift is rule TS007. It only runs when a pin file is given, and reports
 // tools whose definition no longer matches their pin (high) and tools that
-// were not pinned at all (medium). Tools that disappeared are not
+// were not pinned at all (medium). Server instructions are compared the
+// same way. Tools that disappeared are not
 // reported: a server that offers less cannot poison anything new.
 type Drift struct {
 	Pins *File
@@ -29,6 +30,10 @@ func (r Drift) Check(tools []manifest.Tool) []scan.Finding {
 	var out []scan.Finding
 	seen := map[string]bool{}
 	for _, t := range tools {
+		if t.IsInstructions() {
+			out = append(out, r.checkInstructions(t)...)
+			continue
+		}
 		if seen[t.Name] {
 			continue
 		}
@@ -55,4 +60,27 @@ func (r Drift) Check(tools []manifest.Tool) []scan.Finding {
 		}
 	}
 	return out
+}
+
+// checkInstructions looks for the instructions among the pinned ones. A
+// pin file without any was written for a server that had none, or by a
+// version that did not pin them, so that is reported as unreviewed rather
+// than changed.
+func (r Drift) checkInstructions(t manifest.Tool) []scan.Finding {
+	h := hashInstructions(t.Instructions)
+	for _, pinned := range r.Pins.Instructions {
+		if pinned == h {
+			return nil
+		}
+	}
+	f := scan.Finding{
+		RuleID: r.ID(), Severity: scan.High,
+		Tool: t.Name, Field: "instructions", Source: t.Source, Line: t.Line("instructions"),
+		Message: "server instructions do not match the pinned ones; diff them against the reviewed version before trusting them",
+	}
+	if len(r.Pins.Instructions) == 0 {
+		f.Severity = scan.Medium
+		f.Message = "server instructions are not in the pin file; review them and update the pins"
+	}
+	return []scan.Finding{f}
 }

@@ -24,10 +24,19 @@ import (
 // versions so a change to the hashing scheme can never pass silently.
 const FormatVersion = 1
 
-// File is the on-disk pin file: tool name to fingerprint.
+// File is the on-disk pin file: tool name to fingerprint, and the
+// fingerprints of the server instructions seen in the same scan.
+// Instructions have no name to key them by, so they are a set.
 type File struct {
-	Version int               `json:"version"`
-	Tools   map[string]string `json:"tools"`
+	Version      int               `json:"version"`
+	Tools        map[string]string `json:"tools"`
+	Instructions []string          `json:"instructions,omitempty"`
+}
+
+// hashInstructions fingerprints the text of a server's instructions.
+func hashInstructions(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // Hash fingerprints the parts of a tool the model or the client acts on:
@@ -69,6 +78,10 @@ func Hash(t manifest.Tool) (string, error) {
 func FromTools(tools []manifest.Tool) (*File, error) {
 	f := &File{Version: FormatVersion, Tools: make(map[string]string, len(tools))}
 	for _, t := range tools {
+		if t.IsInstructions() {
+			f.Instructions = append(f.Instructions, hashInstructions(t.Instructions))
+			continue
+		}
 		if _, seen := f.Tools[t.Name]; seen {
 			continue
 		}
@@ -78,6 +91,7 @@ func FromTools(tools []manifest.Tool) (*File, error) {
 		}
 		f.Tools[t.Name] = h
 	}
+	sort.Strings(f.Instructions)
 	return f, nil
 }
 
