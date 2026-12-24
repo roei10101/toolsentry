@@ -18,6 +18,10 @@ type Tool struct {
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 	Annotations *Annotations    `json:"annotations,omitempty"`
 
+	// Instructions is only set on the entry NewInstructions returns, and
+	// is never read from a tool definition.
+	Instructions string `json:"-"`
+
 	// Source is the file (or "-" for stdin) the tool was loaded from.
 	Source string `json:"-"`
 
@@ -37,7 +41,35 @@ type Annotations struct {
 	OpenWorldHint   *bool  `json:"openWorldHint,omitempty"`
 }
 
-// ErrNoTools is returned when the input parses but holds no tool list.
+// InstructionsName is the Name of the entry that holds a server's
+// instructions.
+const InstructionsName = "(server instructions)"
+
+// NewInstructions wraps the instructions a server returns from initialize
+// in a Tool, so that rules and reports handle them like any other text the
+// server puts in front of the model. Clients typically add them to the
+// system prompt, where they apply even if none of the tools is called.
+func NewInstructions(text, source string) Tool {
+	return Tool{Name: InstructionsName, Instructions: text, Source: source}
+}
+
+// IsInstructions reports whether t stands for a server's instructions
+// rather than for a tool.
+func (t Tool) IsInstructions() bool { return t.Instructions != "" }
+
+// CountTools returns the number of actual tools in list.
+func CountTools(list []Tool) int {
+	n := 0
+	for _, t := range list {
+		if !t.IsInstructions() {
+			n++
+		}
+	}
+	return n
+}
+
+// ErrNoTools is returned when the input parses but holds neither tools
+// nor server instructions.
 var ErrNoTools = errors.New("no tool definitions found")
 
 // Parse reads tool definitions from r. It accepts:
@@ -45,6 +77,9 @@ var ErrNoTools = errors.New("no tool definitions found")
 //   - a bare JSON array of tools
 //   - an object with a "tools" array (a tools/list result)
 //   - a JSON-RPC response whose "result" holds a "tools" array
+//
+// Either object may also hold the "instructions" string of an initialize
+// result, with or without tools. It becomes the first entry of the list.
 func Parse(r io.Reader, source string) ([]Tool, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -57,6 +92,7 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 	}
 
 	var tools []Tool
+	var instructions string
 	switch data[0] {
 	case '[':
 		if err := json.Unmarshal(data, &tools); err != nil {
@@ -64,9 +100,11 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 		}
 	case '{':
 		var doc struct {
-			Tools  []Tool `json:"tools"`
-			Result *struct {
-				Tools []Tool `json:"tools"`
+			Tools        []Tool `json:"tools"`
+			Instructions any    `json:"instructions"`
+			Result       *struct {
+				Tools        []Tool `json:"tools"`
+				Instructions any    `json:"instructions"`
 			} `json:"result"`
 		}
 		if err := json.Unmarshal(data, &doc); err != nil {
@@ -76,14 +114,19 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 		if tools == nil && doc.Result != nil {
 			tools = doc.Result.Tools
 		}
+		// Anything but a string is some other document's key, not an error.
+		instructions, _ = doc.Instructions.(string)
+		if instructions == "" && doc.Result != nil {
+			instructions, _ = doc.Result.Instructions.(string)
+		}
 	default:
 		return nil, fmt.Errorf("parse %s: expected a JSON object or array", source)
 	}
 
-	if len(tools) == 0 {
+	if len(tools) == 0 && instructions == "" {
 		return nil, fmt.Errorf("%s: %w", source, ErrNoTools)
 	}
-	lines := indexLines(raw)
+	lines, instructionsLine := indexLines(raw)
 	for i := range tools {
 		tools[i].Source = source
 		// The counts differ only for documents with repeated or oddly
@@ -91,6 +134,11 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 		if len(lines) == len(tools) {
 			tools[i].lines = lines[i]
 		}
+	}
+	if instructions != "" {
+		entry := NewInstructions(instructions, source)
+		entry.lines = lineIndex{"": instructionsLine}
+		tools = append([]Tool{entry}, tools...)
 	}
 	return tools, nil
 }

@@ -41,20 +41,21 @@ func (t Tool) Line(path string) int {
 }
 
 // indexLines finds the tool list in data the same way Parse does and
-// returns one index per tool. Line numbers are a convenience on top of a
+// returns one index per tool, and the line of the server instructions or 0
+// if there are none. Line numbers are a convenience on top of a
 // document that already parsed, so on anything unexpected it returns what
 // it has instead of an error.
-func indexLines(data []byte) []lineIndex {
+func indexLines(data []byte) (tools []lineIndex, instructions int) {
 	w := &lineWalker{data: data, dec: json.NewDecoder(bytes.NewReader(data)), line: 1}
 	w.dec.UseNumber()
 	tok, _ := w.next()
 	switch tok {
 	case json.Delim('['):
-		return w.tools()
+		return w.tools(), 0
 	case json.Delim('{'):
 		return w.document()
 	}
-	return nil
+	return nil, 0
 }
 
 // lineWalker reads JSON tokens and keeps track of the line each one
@@ -83,16 +84,19 @@ func (w *lineWalker) next() (json.Token, int) {
 	return tok, w.line
 }
 
-// document reads the members of the top-level object. A "tools" list
-// there wins over one inside "result", as in Parse.
-func (w *lineWalker) document() []lineIndex {
-	var top, nested []lineIndex
+// document reads the members of the top-level object. "tools" and
+// "instructions" there win over those inside "result", as in Parse.
+func (w *lineWalker) document() (tools []lineIndex, instructions int) {
+	var nested []lineIndex
+	var nestedInstructions int
 	for w.dec.More() {
 		key, _ := w.next()
 		tok, line := w.next()
 		switch {
 		case key == "tools" && tok == json.Delim('['):
-			top = w.tools()
+			tools = w.tools()
+		case key == "instructions" && isText(tok):
+			instructions = line
 		case key == "result" && tok == json.Delim('{'):
 			for w.dec.More() {
 				inner, _ := w.next()
@@ -101,6 +105,9 @@ func (w *lineWalker) document() []lineIndex {
 					nested = w.tools()
 					continue
 				}
+				if inner == "instructions" && isText(innerTok) {
+					nestedInstructions = innerLine
+				}
 				w.value(innerTok, innerLine, "", maxLineDepth, nil)
 			}
 			w.next() // closing brace
@@ -108,10 +115,19 @@ func (w *lineWalker) document() []lineIndex {
 			w.value(tok, line, "", maxLineDepth, nil)
 		}
 	}
-	if top != nil {
-		return top
+	if tools == nil {
+		tools = nested
 	}
-	return nested
+	if instructions == 0 {
+		instructions = nestedInstructions
+	}
+	return tools, instructions
+}
+
+// isText reports whether tok is a non-empty string.
+func isText(tok json.Token) bool {
+	s, ok := tok.(string)
+	return ok && s != ""
 }
 
 // tools reads the rest of a tool list whose opening bracket was consumed.

@@ -151,9 +151,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
-	sum := report.Summary{Files: fs.NArg(), Tools: len(tools)}
+	sum := report.Summary{Files: fs.NArg(), Tools: manifest.CountTools(tools)}
 	if isLive {
-		sum = report.Summary{Servers: 1, Tools: len(tools)}
+		sum = report.Summary{Servers: 1, Tools: manifest.CountTools(tools)}
 	}
 
 	w := stdout
