@@ -37,7 +37,7 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("toolsentry", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	format := fs.String("format", "text", "output format: text, json or sarif")
+	format := fs.String("format", "text", "output format: text, json, sarif or markdown")
 	minSev := fs.String("min-severity", "low", "hide findings below this severity")
 	failOn := fs.String("fail-on", "medium", "exit 1 when a finding at or above this severity is reported")
 	output := fs.String("o", "", "write the report to this file instead of stdout")
@@ -172,10 +172,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = report.Text(w, findings, sum)
 	case "json":
 		err = report.JSON(w, findings, sum)
+	case "markdown":
+		err = report.Markdown(w, findings, sum)
 	case "sarif":
 		err = report.SARIF(w, findings, rules, version)
 	default:
-		err = fmt.Errorf("unknown format %q (want text, json or sarif)", *format)
+		err = fmt.Errorf("unknown format %q (want text, json, sarif or markdown)", *format)
 	}
 	if err != nil {
 		return fail(stderr, err)
