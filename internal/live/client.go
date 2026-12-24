@@ -107,14 +107,17 @@ func listTools(r io.Reader, w io.Writer, source string) ([]manifest.Tool, error)
 }
 
 // fetchTools runs the MCP handshake on s and collects every page of
-// tools/list, tagging each tool with source.
+// tools/list, tagging each tool with source. Instructions in the
+// initialize result come first in the list.
 func fetchTools(s conn, source string) ([]manifest.Tool, error) {
-	var ack json.RawMessage
+	var server struct {
+		Instructions string `json:"instructions"`
+	}
 	err := s.call("initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]string{"name": "toolsentry", "version": "scan"},
-	}, &ack)
+	}, &server)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +126,9 @@ func fetchTools(s conn, source string) ([]manifest.Tool, error) {
 	}
 
 	var tools []manifest.Tool
+	if server.Instructions != "" {
+		tools = append(tools, manifest.NewInstructions(server.Instructions, source))
+	}
 	cursor := ""
 	for page := 0; ; page++ {
 		if page == maxPages {

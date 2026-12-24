@@ -129,3 +129,19 @@ func TestListToolsPageLimit(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestListToolsKeepsServerInstructions(t *testing.T) {
+	const initWithText = `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","instructions":"Use a first."}}`
+	for name, tools := range map[string]string{"with tools": `[{"name":"a"}]`, "without tools": `[]`} {
+		t.Run(name, func(t *testing.T) {
+			in := script(initWithText, `{"jsonrpc":"2.0","id":2,"result":{"tools":`+tools+`}}`)
+			list, err := listTools(in, &bytes.Buffer{}, "exec:srv")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if list[0].Instructions != "Use a first." || list[0].Source != "exec:srv" {
+				t.Errorf("first entry = %+v", list[0])
+			}
+		})
+	}
+}
