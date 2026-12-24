@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"unicode"
 
+	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
 
@@ -35,7 +37,7 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 			if last != "" {
 				b.WriteString("\n")
 			}
-			fmt.Fprintf(&b, "%s: tool %q\n", printable(f.Source), f.Tool)
+			fmt.Fprintf(&b, "%s: %s\n", printable(f.Source), subject(f))
 			last = key
 		}
 		field := printable(f.Field)
@@ -69,6 +71,21 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 	b.WriteString("\n")
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// subject names what a finding is about: a tool, or the instructions of
+// the server itself.
+func subject(f scan.Finding) string {
+	if isInstructions(f) {
+		return "server instructions"
+	}
+	return "tool " + strconv.Quote(f.Tool)
+}
+
+// isInstructions checks the field as well as the name, since a server can
+// call a real tool anything it likes.
+func isInstructions(f scan.Finding) bool {
+	return f.Tool == manifest.InstructionsName && f.Field == "instructions"
 }
 
 // printable escapes control and format characters so that text taken from a
