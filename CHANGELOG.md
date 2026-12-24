@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Added
 
 - Server instructions, the text a server returns from `initialize` and
@@ -124,7 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A report file that cannot be written (`-o`) now exits with status 2
   instead of passing silently.
 
-[Unreleased]: https://github.com/roei10101/toolsentry/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/roei10101/toolsentry/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/roei10101/toolsentry/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/roei10101/toolsentry/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/roei10101/toolsentry/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/roei10101/toolsentry/compare/v0.3.0...v0.4.0
