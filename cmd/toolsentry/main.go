@@ -23,9 +23,6 @@ import (
 	"github.com/roei10101/toolsentry/internal/scan"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
-var version = "dev"
-
 // Exit codes.
 const (
 	exitClean    = 0
