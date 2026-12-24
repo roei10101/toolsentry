@@ -28,8 +28,19 @@ func (Shadowing) Description() string {
 }
 
 // Check implements Rule.
-func (r Shadowing) Check(tools []manifest.Tool) []Finding {
+func (r Shadowing) Check(all []manifest.Tool) []Finding {
 	var out []Finding
+
+	// Instructions have no name that could collide with a tool's; only
+	// their text is checked.
+	var tools, instructions []manifest.Tool
+	for _, t := range all {
+		if t.IsInstructions() {
+			instructions = append(instructions, t)
+		} else {
+			tools = append(tools, t)
+		}
+	}
 
 	bySource := map[string][]string{}
 	for _, t := range tools {
@@ -94,6 +105,39 @@ func (r Shadowing) Check(tools []manifest.Tool) []Finding {
 				})
 				break
 			}
+		}
+	}
+	return append(out, r.instructions(instructions, tools, patterns)...)
+}
+
+// instructions reports server instructions that name a tool of another
+// server. Explaining how to use the server's own tools is what they are
+// for, so a name the server also defines itself is not reported.
+func (r Shadowing) instructions(list, tools []manifest.Tool, patterns []*regexp.Regexp) []Finding {
+	var out []Finding
+	for _, in := range list {
+		done := map[string]bool{}
+		for _, t := range tools {
+			if t.Source == in.Source {
+				done[strings.ToLower(t.Name)] = true
+			}
+		}
+		for i, t := range tools {
+			key := strings.ToLower(t.Name)
+			if patterns[i] == nil || done[key] {
+				continue
+			}
+			done[key] = true
+			loc := patterns[i].FindStringIndex(in.Instructions)
+			if loc == nil {
+				continue
+			}
+			out = append(out, Finding{
+				RuleID: r.ID(), Severity: Medium,
+				Tool: in.Name, Field: "instructions", Source: in.Source, Line: in.Line("instructions"),
+				Message: fmt.Sprintf("references tool %q of another server (%s)", t.Name, t.Source),
+				Excerpt: excerpt(in.Instructions, loc[0], 80),
+			})
 		}
 	}
 	return out

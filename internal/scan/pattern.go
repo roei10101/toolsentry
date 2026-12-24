@@ -18,10 +18,19 @@ type pattern struct {
 	// url marks the pattern that matches bare URLs, the one an allowlist
 	// applies to.
 	url bool
+	// toolOnly marks wording that is suspicious in a tool definition but
+	// ordinary in server instructions, which exist to address the model.
+	toolOnly bool
 }
 
 func p(expr string, sev Severity, msg string) pattern {
 	return pattern{re: regexp.MustCompile(`(?i)` + expr), severity: sev, message: msg}
+}
+
+// onTools limits a pattern to tool definitions; see pattern.toolOnly.
+func onTools(pat pattern) pattern {
+	pat.toolOnly = true
+	return pat
 }
 
 // patternRule reports the first match of each pattern in each field.
@@ -40,6 +49,9 @@ func (r patternRule) Check(tools []manifest.Tool) []Finding {
 		for _, f := range t.Fields() {
 			text := stripHidden(f.Value)
 			for _, pat := range r.patterns {
+				if pat.toolOnly && t.IsInstructions() {
+					continue
+				}
 				loc := pat.find(text)
 				if loc == nil {
 					continue
