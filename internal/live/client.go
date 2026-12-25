@@ -20,6 +20,9 @@ const ProtocolVersion = "2025-06-18"
 // a cursor cannot keep the scan going forever.
 const maxPages = 100
 
+// codeMethodNotFound is the JSON-RPC code for an unknown method.
+const codeMethodNotFound = -32601
+
 // RPCError is a JSON-RPC error returned by the server.
 type RPCError struct {
 	Code    int    `json:"code"`
@@ -81,7 +84,7 @@ func (s *session) call(method string, params any, result any) error {
 		}
 		switch {
 		case m.Method != "" && m.ID != nil:
-			reply := message{JSONRPC: "2.0", ID: m.ID, Error: &RPCError{Code: -32601, Message: "method not supported by toolsentry"}}
+			reply := message{JSONRPC: "2.0", ID: m.ID, Error: &RPCError{Code: codeMethodNotFound, Message: "method not supported by toolsentry"}}
 			if err := s.enc.Encode(reply); err != nil {
 				return fmt.Errorf("reply to %s: %w", m.Method, err)
 			}
@@ -143,6 +146,12 @@ func fetchTools(s conn, source string) ([]manifest.Tool, error) {
 			NextCursor string          `json:"nextCursor"`
 		}
 		if err := s.call("tools/list", params, &res); err != nil {
+			// A server that offers only prompts or resources may not
+			// implement the method. Its instructions still count.
+			var rpcErr *RPCError
+			if page == 0 && errors.As(err, &rpcErr) && rpcErr.Code == codeMethodNotFound {
+				break
+			}
 			return nil, err
 		}
 		tools = append(tools, res.Tools...)

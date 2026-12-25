@@ -95,7 +95,7 @@ func TestListToolsErrors(t *testing.T) {
 		in   []string
 		want string
 	}{
-		"rpc error":       {[]string{initOK, `{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}`}, "server error -32601"},
+		"rpc error":       {[]string{initOK, `{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"Internal error"}}`}, "server error -32603"},
 		"eof":             {[]string{initOK}, "unexpected EOF"},
 		"bad json":        {[]string{"not json"}, "read initialize response"},
 		"wrong id":        {[]string{`{"jsonrpc":"2.0","id":7,"result":{}}`}, "unknown request id 7"},
@@ -143,5 +143,22 @@ func TestListToolsKeepsServerInstructions(t *testing.T) {
 				t.Errorf("first entry = %+v", list[0])
 			}
 		})
+	}
+}
+
+func TestListToolsWithoutToolsSupport(t *testing.T) {
+	const notFound = `{"jsonrpc":"2.0","id":2,"error":{"code":-32601,"message":"Method not found"}}`
+
+	tools, err := listTools(script(`{"jsonrpc":"2.0","id":1,"result":{"instructions":"Use the prompts."}}`, notFound), &bytes.Buffer{}, "exec:x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools) != 1 || !tools[0].IsInstructions() {
+		t.Errorf("tools = %+v, want only the instructions", tools)
+	}
+
+	_, err = listTools(script(`{"jsonrpc":"2.0","id":1,"result":{}}`, notFound), &bytes.Buffer{}, "exec:x")
+	if !errors.Is(err, manifest.ErrNoTools) {
+		t.Errorf("err = %v, want ErrNoTools", err)
 	}
 }
