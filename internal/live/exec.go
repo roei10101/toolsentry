@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -25,10 +26,22 @@ const shutdownGrace = 2 * time.Second
 // stderrTail is how much of the server's stderr is kept for error messages.
 const stderrTail = 2048
 
-// Exec starts argv as an MCP server speaking stdio, lists its tools and
-// stops it. The whole exchange must finish within timeout. The returned
-// tools carry "exec:<command>" as their source.
-func Exec(ctx context.Context, argv []string, timeout time.Duration) ([]manifest.Tool, error) {
+// Command says how to start a stdio server.
+type Command struct {
+	Argv []string
+	// Env holds KEY=value entries added to the scanner's environment.
+	Env []string
+	// Dir is the working directory, by default the scanner's.
+	Dir string
+	// Source is recorded on the returned tools. It defaults to
+	// "exec:<command line>".
+	Source string
+}
+
+// Exec starts c as an MCP server speaking stdio, lists its tools and stops
+// it. The whole exchange must finish within timeout.
+func Exec(ctx context.Context, c Command, timeout time.Duration) ([]manifest.Tool, error) {
+	argv := c.Argv
 	if len(argv) == 0 {
 		return nil, errors.New("no server command given")
 	}
@@ -37,6 +50,10 @@ func Exec(ctx context.Context, argv []string, timeout time.Duration) ([]manifest
 
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // running the server the user named is the point
 	cmd.WaitDelay = time.Second
+	cmd.Dir = c.Dir
+	if len(c.Env) > 0 {
+		cmd.Env = append(os.Environ(), c.Env...)
+	}
 	stderr := &tailBuffer{max: stderrTail}
 	cmd.Stderr = stderr
 	stdin, err := cmd.StdinPipe()
@@ -51,7 +68,10 @@ func Exec(ctx context.Context, argv []string, timeout time.Duration) ([]manifest
 		return nil, fmt.Errorf("start server: %w", err)
 	}
 
-	source := "exec:" + strings.Join(argv, " ")
+	source := c.Source
+	if source == "" {
+		source = "exec:" + strings.Join(argv, " ")
+	}
 	type result struct {
 		tools []manifest.Tool
 		err   error

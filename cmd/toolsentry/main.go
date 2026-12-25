@@ -116,7 +116,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var tools []manifest.Tool
 	switch {
 	case *execServer:
-		tools, err = live.Exec(context.Background(), fs.Args(), *timeout)
+		tools, err = live.Exec(context.Background(), live.Command{Argv: fs.Args()}, *timeout)
 		if err != nil {
 			return fail(stderr, err)
 		}
