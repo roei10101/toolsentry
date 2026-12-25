@@ -12,11 +12,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `-format markdown` writes the findings as a table for job summaries and
   pull request comments. Scanned text is kept in code spans, so it cannot
   add links, images or mentions.
+- `-servers mcp.json` scans the servers an MCP client is configured with, in
+  one run: stdio and HTTP, with environment variables expanded. Server names
+  after the file select some of them.
 
 ### Changed
 
 - The GitHub Action lists the findings in the job summary, not only their
   number.
+
+### Fixed
+
+- `-exec` and `-url` accept a server that answers `tools/list` with "method
+  not found": its instructions are scanned instead of being dropped with an
+  error.
 
 ## [0.7.0] - 2026-12-24
 

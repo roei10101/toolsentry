@@ -75,6 +75,7 @@ No dependencies beyond the Go standard library.
 toolsentry [flags] <file>...                    (use - for stdin)
 toolsentry [flags] -exec -- <server command>...  (scan a live stdio server)
 toolsentry [flags] -url <endpoint>               (scan a remote HTTP server)
+toolsentry [flags] -servers <mcp.json> [name]...  (scan the servers a client is configured with)
 
   -format string        text, json, sarif or markdown (default "text")
   -min-severity string  hide findings below this severity (default "low")
@@ -83,7 +84,8 @@ toolsentry [flags] -url <endpoint>               (scan a remote HTTP server)
   -exec                 start the MCP server given after -- and scan its tools
   -url string           scan the tools listed by the MCP server at this Streamable HTTP endpoint
   -header value         with -url, add an HTTP header to every request, as 'Name: value' (repeatable)
-  -timeout duration     with -exec or -url, how long the server gets to list its tools (default 30s)
+  -servers file         scan every MCP server configured in this client file, or only those named as arguments
+  -timeout duration     with -exec, -url or -servers, how long each server gets to list its tools (default 30s)
   -config string        config file (default: .toolsentry.json in the working directory, if present)
   -pins string          report tools whose definition differs from this pin file (TS007)
   -write-pins string    after scanning, record the current tool definitions in this pin file
@@ -177,6 +179,30 @@ URL redacted, and `-timeout` bounds the whole exchange. Nothing is
 executed locally. The older HTTP+SSE transport (a separate `/sse` stream)
 is not supported.
 
+### Scanning everything a client loads
+
+`-servers` takes the config file of an MCP client and scans the servers in
+it together, both stdio and HTTP. The cross-server checks then cover the
+exact set a client would load, such as one server's description naming
+another server's tool:
+
+```bash
+toolsentry -servers ~/.cursor/mcp.json
+toolsentry -servers .vscode/mcp.json github   # only the server "github"
+```
+
+It reads the `mcpServers` object most clients use and VS Code's `servers`,
+with `command`, `args`, `env` and `cwd`, or `url` and `headers`. `${VAR}`,
+`${VAR:-default}` and `${env:VAR}` are filled in from the environment.
+Findings are reported against `server:<name>`, so tokens in arguments and
+URLs stay out of the report.
+
+Servers marked `"disabled": true` are skipped unless you name them. If a
+server fails to start, needs an unset variable or a placeholder only the
+client can fill (`${input:...}`), or uses the older SSE transport, the
+others are still reported, but the exit code is `2` and no pins are
+written. As with `-exec`, the configured commands **are run**.
+
 ### Pinning reviewed definitions
 
 A server can ship a harmless tool, wait until clients have approved it and
@@ -242,7 +268,7 @@ errors, so a typo cannot quietly switch a suppression off.
 | :--- | :--- |
 | `0` | No findings at or above `-fail-on` |
 | `1` | At least one finding at or above `-fail-on` |
-| `2` | Usage error, unreadable file, invalid JSON, invalid config, or a server (`-exec`, `-url`) that fails to list its tools |
+| `2` | Usage error, unreadable file, invalid JSON, invalid config, or a server (`-exec`, `-url`, `-servers`) that fails to list its tools |
 
 ## Rules
 
@@ -332,13 +358,14 @@ make web     # build the in-browser playground into web/dist
 Project layout:
 
 ```text
-cmd/toolsentry/      CLI entry point and flag handling
-internal/manifest/   parsing tool lists and extracting model-visible text
-internal/live/       fetching tools/list from a running server over stdio
-internal/scan/       rule engine and the built-in rules
-internal/report/     text, JSON, SARIF and Markdown renderers
-examples/            clean and poisoned manifests used in tests and CI
-web/playground/      the scanner compiled to WebAssembly, with a static page
+cmd/toolsentry/         CLI entry point and flag handling
+internal/manifest/      parsing tool lists and extracting model-visible text
+internal/live/          fetching tools/list from a running server over stdio or HTTP
+internal/clientconfig/  reading the server list of an MCP client's config
+internal/scan/          rule engine and the built-in rules
+internal/report/        text, JSON, SARIF and Markdown renderers
+examples/               clean and poisoned manifests used in tests and CI
+web/playground/         the scanner compiled to WebAssembly, with a static page
 ```
 
 The playground runs the same rules in the browser and shows the same findings
