@@ -55,7 +55,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		header.Add(name, strings.TrimSpace(value))
 		return nil
 	})
-	timeout := fs.Duration("timeout", 30*time.Second, "with -exec or -url, how long the server gets to list its tools")
+	serversPath := fs.String("servers", "", "scan every MCP server configured in this client `file` (mcp.json), or only those named as arguments")
+	timeout := fs.Duration("timeout", 30*time.Second, "with -exec, -url or -servers, how long each server gets to list its tools")
 	pinsPath := fs.String("pins", "", "report tools whose definition differs from this pin file (TS007)")
 	writePins := fs.String("write-pins", "", "after scanning, record the current tool definitions in this pin file")
 	listRules := fs.Bool("list-rules", false, "print the built-in rules and exit")
@@ -63,7 +64,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: toolsentry [flags] <file>... (use - for stdin)\n")
 		fmt.Fprintf(stderr, "       toolsentry [flags] -exec -- <server command> [args]...\n")
-		fmt.Fprintf(stderr, "       toolsentry [flags] -url <endpoint>\n\n")
+		fmt.Fprintf(stderr, "       toolsentry [flags] -url <endpoint>\n")
+		fmt.Fprintf(stderr, "       toolsentry [flags] -servers <mcp.json> [server name]...\n\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -98,15 +100,17 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	isLive := *execServer || *serverURL != ""
+	isLive := *execServer || *serverURL != "" || *serversPath != ""
 	switch {
 	case *execServer && *serverURL != "":
 		return fail(stderr, errors.New("-exec and -url cannot be combined"))
+	case *serversPath != "" && (*execServer || *serverURL != ""):
+		return fail(stderr, errors.New("-servers cannot be combined with -exec or -url"))
 	case *serverURL != "" && fs.NArg() > 0:
 		return fail(stderr, errors.New("-url takes no file arguments"))
 	case len(header) > 0 && *serverURL == "":
 		return fail(stderr, errors.New("-header needs -url"))
-	case *serverURL == "" && fs.NArg() == 0:
+	case *serverURL == "" && *serversPath == "" && fs.NArg() == 0:
 		fs.Usage()
 		return exitError
 	case isLive && *timeout <= 0:
@@ -114,6 +118,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	var tools []manifest.Tool
+	sum := report.Summary{Files: fs.NArg()}
+	if isLive {
+		sum = report.Summary{Servers: 1}
+	}
+	failedServers := 0
 	switch {
 	case *execServer:
 		tools, err = live.Exec(context.Background(), live.Command{Argv: fs.Args()}, *timeout)
@@ -125,6 +134,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if err != nil {
 			return fail(stderr, err)
 		}
+	case *serversPath != "":
+		res, scanErr := scanServers(context.Background(), *serversPath, fs.Args(), *timeout, stderr)
+		if scanErr != nil {
+			return fail(stderr, scanErr)
+		}
+		if res.listed == 0 {
+			return fail(stderr, errors.New("no server listed its tools"))
+		}
+		tools, sum.Servers, failedServers = res.tools, res.listed, res.failed
 	default:
 		for _, path := range fs.Args() {
 			loaded, loadErr := load(path, stdin)
@@ -151,10 +169,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
-	sum := report.Summary{Files: fs.NArg(), Tools: manifest.CountTools(tools)}
-	if isLive {
-		sum = report.Summary{Servers: 1, Tools: manifest.CountTools(tools)}
-	}
+	sum.Tools = manifest.CountTools(tools)
 
 	w := stdout
 	var outFile *os.File
@@ -187,6 +202,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if err = outFile.Close(); err != nil {
 			return fail(stderr, err)
 		}
+	}
+
+	// A server that was not scanned must not look like a pass, and pins
+	// without its tools would be incomplete.
+	if failedServers > 0 {
+		return fail(stderr, fmt.Errorf("%d of %d servers could not be scanned", failedServers, failedServers+sum.Servers))
 	}
 
 	// Pins are written only once the report is out, so a run that failed

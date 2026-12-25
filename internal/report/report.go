@@ -16,7 +16,7 @@ import (
 // Summary describes what was scanned.
 type Summary struct {
 	Files int `json:"files"`
-	// Servers counts live servers scanned with -exec or -url.
+	// Servers counts live servers scanned with -exec, -url or -servers.
 	Servers int `json:"servers,omitempty"`
 	Tools   int `json:"tools"`
 }

@@ -78,7 +78,7 @@ type sarifRegion struct {
 
 // liveSourcePrefixes mark tools listed by a live server (toolsentry -exec
 // or -url) rather than read from a file.
-var liveSourcePrefixes = []string{"exec:", "url:"}
+var liveSourcePrefixes = []string{"exec:", "url:", "server:"}
 
 func isLiveSource(source string) bool {
 	for _, p := range liveSourcePrefixes {

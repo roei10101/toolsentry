@@ -79,7 +79,7 @@ func TestSARIFSuppression(t *testing.T) {
 }
 
 func TestSARIFLiveServerHasNoFileLocation(t *testing.T) {
-	for _, source := range []string{"exec:npx -y server", "url:https://mcp.example.com/mcp"} {
+	for _, source := range []string{"exec:npx -y server", "url:https://mcp.example.com/mcp", "server:files"} {
 		findings := []scan.Finding{{RuleID: "TS002", Severity: scan.High, Tool: "add", Field: "description", Message: "m", Source: source}}
 		var buf bytes.Buffer
 		if err := SARIF(&buf, findings, scan.All(), "dev"); err != nil {
