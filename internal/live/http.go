@@ -25,12 +25,33 @@ const (
 // in the error message.
 const errorBodyLimit = 512
 
-// FetchHTTP lists the tools of an MCP server that speaks the Streamable
-// HTTP transport at endpoint. header is added to every request, for
-// example to pass an Authorization token. The whole exchange must finish
-// within timeout. The returned tools carry "url:<endpoint>" as their
-// source, with any password in the URL redacted.
+// FetchHTTP lists the tools of the MCP server at endpoint. It speaks the
+// Streamable HTTP transport and falls back to the older HTTP+SSE one if
+// the server turns out not to know it. header is added to every request,
+// for example to pass an Authorization token. The whole exchange must
+// finish within timeout. The returned tools carry "url:<endpoint>" as
+// their source, with any password in the URL redacted.
 func FetchHTTP(ctx context.Context, endpoint string, header http.Header, timeout time.Duration) ([]manifest.Tool, error) {
+	return fetchRemote(ctx, endpoint, timeout, func(ctx context.Context, u *url.URL, source string) ([]manifest.Tool, error) {
+		c := &httpConn{ctx: ctx, client: http.DefaultClient, endpoint: u.String(), header: header}
+		tools, err := fetchTools(c, source)
+		c.close()
+		if c.protocol != "" || !predatesStreamableHTTP(err) {
+			return tools, err
+		}
+		tools, sseErr := fetchSSE(ctx, http.DefaultClient, u, header, source)
+		if sseErr != nil {
+			return nil, fmt.Errorf("%w (as an HTTP+SSE server: %w)", err, sseErr)
+		}
+		return tools, nil
+	})
+}
+
+// fetchRemote runs fetch for the server at endpoint and stops it after
+// timeout.
+func fetchRemote(ctx context.Context, endpoint string, timeout time.Duration,
+	fetch func(ctx context.Context, u *url.URL, source string) ([]manifest.Tool, error),
+) ([]manifest.Tool, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("server URL: %w", err)
@@ -41,16 +62,11 @@ func FetchHTTP(ctx context.Context, endpoint string, header http.Header, timeout
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	c := &httpConn{ctx: ctx, client: http.DefaultClient, endpoint: u.String(), header: header}
-	tools, err := fetchTools(c, "url:"+u.Redacted())
-	c.close()
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, fmt.Errorf("server did not list its tools within %s: %w", timeout, err)
-		}
-		return nil, err
+	tools, err := fetch(ctx, u, "url:"+u.Redacted())
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("server did not list its tools within %s: %w", timeout, err)
 	}
-	return tools, nil
+	return tools, err
 }
 
 // httpConn carries JSON-RPC over MCP Streamable HTTP: every message is a
@@ -248,18 +264,29 @@ func (c *httpConn) close() {
 	}
 }
 
+// httpStatusError is an HTTP response with a status that ends the exchange.
+type httpStatusError struct {
+	code   int
+	status string // such as "404 Not Found"
+	detail string // what the body says, may be empty
+}
+
+func (e *httpStatusError) Error() string {
+	if e.detail == "" {
+		return "server answered " + e.status
+	}
+	return "server answered " + e.status + ": " + e.detail
+}
+
 // statusError describes a failed HTTP exchange. A short plain-text or JSON
 // body usually says why (a missing token, a wrong path) and is quoted; an
 // HTML error page is not, since it would only bury the status line.
 func statusError(resp *http.Response) error {
+	e := &httpStatusError{code: resp.StatusCode, status: resp.Status}
 	mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if mediaType != "text/plain" && mediaType != "application/json" {
-		return fmt.Errorf("server answered %s", resp.Status)
+	if mediaType == "text/plain" || mediaType == "application/json" {
+		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLimit))
+		e.detail = strings.Join(strings.Fields(string(snippet)), " ")
 	}
-	snippet, _ := io.ReadAll(io.LimitReader(resp.Body, errorBodyLimit))
-	msg := strings.Join(strings.Fields(string(snippet)), " ")
-	if msg == "" {
-		return fmt.Errorf("server answered %s", resp.Status)
-	}
-	return fmt.Errorf("server answered %s: %s", resp.Status, msg)
+	return e
 }

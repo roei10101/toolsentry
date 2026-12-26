@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `-servers mcp.json` scans the servers an MCP client is configured with, in
   one run: stdio and HTTP, with environment variables expanded. Server names
   after the file select some of them.
+- `-url` falls back to the older HTTP+SSE transport when the server does
+  not accept Streamable HTTP. The message URL such a server names must be on
+  the origin of its event stream.
 
 ### Changed
 

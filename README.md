@@ -82,7 +82,7 @@ toolsentry [flags] -servers <mcp.json> [name]...  (scan the servers a client is 
   -fail-on string       exit 1 when a finding at or above this severity is reported (default "medium")
   -disable string       comma-separated rule IDs or names to skip
   -exec                 start the MCP server given after -- and scan its tools
-  -url string           scan the tools listed by the MCP server at this Streamable HTTP endpoint
+  -url string           scan the tools listed by the MCP server at this HTTP endpoint
   -header value         with -url, add an HTTP header to every request, as 'Name: value' (repeatable)
   -servers file         scan every MCP server configured in this client file, or only those named as arguments
   -timeout duration     with -exec, -url or -servers, how long each server gets to list its tools (default 30s)
@@ -176,8 +176,14 @@ toolsentry -url https://mcp.example.com/mcp -header "Authorization: Bearer $MCP_
 
 Findings are reported against `url:<endpoint>`, with any password in the
 URL redacted, and `-timeout` bounds the whole exchange. Nothing is
-executed locally. The older HTTP+SSE transport (a separate `/sse` stream)
-is not supported.
+executed locally.
+
+Servers that still use the older HTTP+SSE transport work too: give the
+URL of the event stream, usually ending in `/sse`. If the endpoint answers
+the first POST with 400, 404 or 405, the scanner opens it as a stream, as
+the MCP spec asks of clients. The server then names the URL for messages,
+which must be on the same origin, so it cannot redirect your `-header`
+values to another host.
 
 ### Scanning everything a client loads
 
@@ -199,9 +205,8 @@ URLs stay out of the report.
 
 Servers marked `"disabled": true` are skipped unless you name them. If a
 server fails to start, needs an unset variable or a placeholder only the
-client can fill (`${input:...}`), or uses the older SSE transport, the
-others are still reported, but the exit code is `2` and no pins are
-written. As with `-exec`, the configured commands **are run**.
+client can fill (`${input:...}`), the others are still reported, but the
+exit code is `2` and no pins are written. As with `-exec`, the configured commands **are run**.
 
 ### Pinning reviewed definitions
 
