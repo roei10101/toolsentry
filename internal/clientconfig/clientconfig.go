@@ -71,9 +71,7 @@ func Parse(data []byte) ([]Server, error) {
 // Check reports why a server cannot be scanned, or nil.
 func (s Server) Check() error {
 	switch s.Type {
-	case "", "stdio", "http", "streamable-http", "streamableHttp":
-	case "sse":
-		return errors.New("the HTTP+SSE transport is not supported")
+	case "", "stdio", "http", "streamable-http", "streamableHttp", "sse":
 	default:
 		return fmt.Errorf("unknown type %q", s.Type)
 	}

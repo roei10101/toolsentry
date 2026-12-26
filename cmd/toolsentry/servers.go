@@ -108,7 +108,11 @@ func listServer(ctx context.Context, s clientconfig.Server, timeout time.Duratio
 	source := "server:" + s.Name
 	var tools []manifest.Tool
 	if s.URL != "" {
-		tools, err = live.FetchHTTP(ctx, s.URL, s.Header(), timeout)
+		fetch := live.FetchHTTP
+		if s.Type == "sse" {
+			fetch = live.FetchSSE
+		}
+		tools, err = fetch(ctx, s.URL, s.Header(), timeout)
 		for i := range tools {
 			tools[i].Source = source
 		}

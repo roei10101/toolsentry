@@ -198,15 +198,17 @@ toolsentry -servers .vscode/mcp.json github   # only the server "github"
 ```
 
 It reads the `mcpServers` object most clients use and VS Code's `servers`,
-with `command`, `args`, `env` and `cwd`, or `url` and `headers`. `${VAR}`,
+with `command`, `args`, `env` and `cwd`, or `url` and `headers`. A server
+with `"type": "sse"` is read over HTTP+SSE right away. `${VAR}`,
 `${VAR:-default}` and `${env:VAR}` are filled in from the environment.
 Findings are reported against `server:<name>`, so tokens in arguments and
 URLs stay out of the report.
 
 Servers marked `"disabled": true` are skipped unless you name them. If a
-server fails to start, needs an unset variable or a placeholder only the
+server fails to start or needs an unset variable or a placeholder only the
 client can fill (`${input:...}`), the others are still reported, but the
-exit code is `2` and no pins are written. As with `-exec`, the configured commands **are run**.
+exit code is `2` and no pins are written. As with `-exec`, the configured
+commands **are run**.
 
 ### Pinning reviewed definitions
 

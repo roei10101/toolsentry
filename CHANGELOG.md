@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pull request comments. Scanned text is kept in code spans, so it cannot
   add links, images or mentions.
 - `-servers mcp.json` scans the servers an MCP client is configured with, in
-  one run: stdio and HTTP, with environment variables expanded. Server names
+  one run: stdio, HTTP and HTTP+SSE, with environment variables expanded. Server names
   after the file select some of them.
 - `-url` falls back to the older HTTP+SSE transport when the server does
   not accept Streamable HTTP. The message URL such a server names must be on

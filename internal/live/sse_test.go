@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"strings"
 	"testing"
@@ -127,6 +128,38 @@ func TestFetchHTTPFallsBackToSSE(t *testing.T) {
 	}
 	if !refused {
 		t.Error("the server's request was not refused")
+	}
+}
+
+// TestFetchSSESkipsStreamableHTTP covers a server whose stream URL answers
+// a POST in a way that does not lead to the fallback.
+func TestFetchSSESkipsStreamableHTTP(t *testing.T) {
+	f := &fakeSSEServer{answer: func(m map[string]any) string {
+		return rpcEvent(m["id"], `{"tools":[{"name":"a","description":"A"}]}`)
+	}}
+	target, err := url.Parse(startSSE(t, f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: target.Scheme, Host: target.Host})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/sse" {
+			http.Error(w, "stream only", http.StatusInternalServerError)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	if _, err = FetchHTTP(context.Background(), srv.URL+"/sse", nil, 5*time.Second); err == nil {
+		t.Error("FetchHTTP fell back after a 500")
+	}
+	tools, err := FetchSSE(context.Background(), srv.URL+"/sse", nil, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools) != 1 || tools[0].Name != "a" {
+		t.Fatalf("tools = %+v", tools)
 	}
 }
 

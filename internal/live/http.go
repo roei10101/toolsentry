@@ -47,6 +47,14 @@ func FetchHTTP(ctx context.Context, endpoint string, header http.Header, timeout
 	})
 }
 
+// FetchSSE is FetchHTTP for a server known to use the HTTP+SSE transport,
+// with endpoint being the URL of its event stream.
+func FetchSSE(ctx context.Context, endpoint string, header http.Header, timeout time.Duration) ([]manifest.Tool, error) {
+	return fetchRemote(ctx, endpoint, timeout, func(ctx context.Context, u *url.URL, source string) ([]manifest.Tool, error) {
+		return fetchSSE(ctx, http.DefaultClient, u, header, source)
+	})
+}
+
 // fetchRemote runs fetch for the server at endpoint and stops it after
 // timeout.
 func fetchRemote(ctx context.Context, endpoint string, timeout time.Duration,
