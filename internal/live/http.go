@@ -1,11 +1,9 @@
 package live
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -70,21 +68,9 @@ type httpConn struct {
 }
 
 func (c *httpConn) newRequest(method string, body []byte) (*http.Request, error) {
-	var r io.Reader
-	if body != nil {
-		r = bytes.NewReader(body)
-	}
-	req, err := http.NewRequestWithContext(c.ctx, method, c.endpoint, r)
+	req, err := newRequest(c.ctx, method, c.endpoint, c.header, body)
 	if err != nil {
 		return nil, err
-	}
-	for k, vs := range c.header {
-		for _, v := range vs {
-			req.Header.Add(k, v)
-		}
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if c.sessionID != "" {
@@ -92,6 +78,28 @@ func (c *httpConn) newRequest(method string, body []byte) (*http.Request, error)
 	}
 	if c.protocol != "" {
 		req.Header.Set(protocolHeader, c.protocol)
+	}
+	return req, nil
+}
+
+// newRequest builds a request that carries header and, if body is not nil,
+// a JSON body.
+func newRequest(ctx context.Context, method, endpoint string, header http.Header, body []byte) (*http.Request, error) {
+	var r io.Reader
+	if body != nil {
+		r = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, r)
+	if err != nil {
+		return nil, err
+	}
+	for k, vs := range header {
+		for _, v := range vs {
+			req.Header.Add(k, v)
+		}
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	return req, nil
 }
@@ -183,55 +191,37 @@ func (c *httpConn) readJSON(body io.Reader, method string, id json.RawMessage) (
 }
 
 // readStream reads SSE events until the response to id arrives. Each event's
-// data is one JSON-RPC message; event names, ids and comments are ignored.
+// data is one JSON-RPC message; event names are ignored.
 func (c *httpConn) readStream(body io.Reader, method string, id json.RawMessage) (json.RawMessage, error) {
-	r := bufio.NewReader(body)
-	var data strings.Builder
-	dispatch := func() (json.RawMessage, bool, error) {
-		var m message
-		if err := json.Unmarshal([]byte(data.String()), &m); err != nil {
-			return nil, false, fmt.Errorf("read %s response: bad event data: %w", method, err)
-		}
-		data.Reset()
-		return c.handle(m, method, id)
-	}
+	events := newEventReader(body)
 	for {
-		line, err := r.ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
+		ev, err := events.next()
+		if err != nil {
 			return nil, fmt.Errorf("read %s response: %w", method, err)
 		}
-		eof := err != nil
-		line = strings.TrimRight(line, "\r\n")
-		if strings.HasPrefix(line, "data:") {
-			if data.Len() > 0 {
-				data.WriteByte('\n')
-			}
-			data.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
+		m, err := ev.message()
+		if err != nil {
+			return nil, fmt.Errorf("read %s response: %w", method, err)
 		}
-		// A blank line ends an event; so does the end of the stream.
-		if (line == "" || eof) && data.Len() > 0 {
-			raw, done, herr := dispatch()
-			if herr != nil || done {
-				return raw, herr
-			}
-		}
-		if eof {
-			return nil, fmt.Errorf("read %s response: %w", method, io.ErrUnexpectedEOF)
+		if raw, done, err := c.handle(m, method, id); err != nil || done {
+			return raw, err
 		}
 	}
 }
 
-// handle applies the same rules as the stdio session: notifications are
-// skipped, server requests are refused, and the response to id ends the
-// call.
 func (c *httpConn) handle(m message, method string, id json.RawMessage) (json.RawMessage, bool, error) {
+	return handleMessage(m, method, id, c.send)
+}
+
+// handleMessage applies the same rules as the stdio session to a message
+// that arrives while a call waits for the response to id: notifications
+// are skipped, server requests are refused through send, and the response
+// ends the call.
+func handleMessage(m message, method string, id json.RawMessage, send func(m message, what string) error) (json.RawMessage, bool, error) {
 	switch {
 	case m.Method != "" && m.ID != nil:
-		reply := message{JSONRPC: "2.0", ID: m.ID, Error: &RPCError{Code: -32601, Message: "method not supported by toolsentry"}}
-		if err := c.send(reply, "reply to "+m.Method); err != nil {
-			return nil, false, err
-		}
-		return nil, false, nil
+		reply := message{JSONRPC: "2.0", ID: m.ID, Error: &RPCError{Code: codeMethodNotFound, Message: "method not supported by toolsentry"}}
+		return nil, false, send(reply, "reply to "+m.Method)
 	case m.Method != "":
 		return nil, false, nil
 	case string(m.ID) != string(id):
