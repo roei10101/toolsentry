@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TS001 reports terminal escape sequences and control characters. They can
   hide or overwrite a description in a command-line client while the model
   still reads all of it.
+- TS006 decodes base64 and hex in descriptions and reports text that a
+  reviewer would only see as noise.
 
 ### Fixed
 

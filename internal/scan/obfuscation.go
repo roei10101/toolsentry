@@ -19,8 +19,8 @@ var (
 )
 
 // Obfuscation flags text shaped to stay out of sight in a client UI: long
-// runs of whitespace that push content past the visible area, and
-// descriptions far longer than a tool needs.
+// runs of whitespace that push content past the visible area, encoded text,
+// and descriptions far longer than a tool needs.
 type Obfuscation struct{}
 
 // ID returns the stable rule identifier.
@@ -31,7 +31,7 @@ func (Obfuscation) Name() string { return "obfuscated-text" }
 
 // Description summarizes what the rule looks for.
 func (Obfuscation) Description() string {
-	return "Whitespace padding and oversized descriptions that hide content"
+	return "Whitespace padding, encoded text and oversized descriptions that hide content"
 }
 
 // Check implements Rule.
@@ -51,6 +51,14 @@ func (r Obfuscation) Check(tools []manifest.Tool) []Finding {
 					Excerpt: excerpt(f.Value, loc[1], 80),
 				})
 				break
+			}
+			if decoded, sev, ok := findEncoded(stripHidden(f.Value)); ok {
+				out = append(out, Finding{
+					RuleID: r.ID(), Severity: sev,
+					Tool: t.Name, Field: f.Path, Source: t.Source, Line: t.Line(f.Path),
+					Message: "contains encoded text, shown here decoded",
+					Excerpt: excerpt(decoded, 0, 80),
+				})
 			}
 		}
 		if n := utf8.RuneCountInString(t.Description); n > MaxDescriptionRunes {
