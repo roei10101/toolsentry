@@ -2,6 +2,7 @@ package scan
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -10,8 +11,9 @@ import (
 
 // HiddenUnicode flags characters that render as nothing (or reorder text)
 // in most UIs but are still read by the model: zero-width characters,
-// bidirectional controls and Unicode tag characters. Tag characters can
-// smuggle a whole ASCII message, so the rule decodes and reports it.
+// bidirectional controls, terminal escape sequences and Unicode tag
+// characters. Tag characters can smuggle a whole ASCII message, so the rule
+// decodes and reports it.
 type HiddenUnicode struct{}
 
 // ID returns the stable rule identifier.
@@ -22,7 +24,7 @@ func (HiddenUnicode) Name() string { return "hidden-unicode" }
 
 // Description summarizes what the rule looks for.
 func (HiddenUnicode) Description() string {
-	return "Invisible or bidirectional control characters in model-visible text"
+	return "Invisible, bidirectional or terminal control characters in model-visible text"
 }
 
 // Check implements Rule.
@@ -76,6 +78,10 @@ func classifyHidden(s string) (kinds []string, first int, tagged string) {
 
 func hiddenKind(r rune) string {
 	switch {
+	case r == 0x1B || r == 0x9B || r == 0x9D:
+		return "terminal escape sequences"
+	case unicode.IsControl(r) && !unicode.IsSpace(r):
+		return "control characters"
 	case r == 0x200B || r == 0x200C || r == 0x200D || r == 0x2060 || r == 0xFEFF:
 		return "zero-width characters"
 	case (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) || r == 0x200E || r == 0x200F:
@@ -90,7 +96,17 @@ func hiddenKind(r rune) string {
 	return ""
 }
 
+// styling matches the terminal sequences that set colors or move the cursor.
+// Their parameters are printable, so dropping only the escape character
+// would leave them behind.
+var styling = regexp.MustCompile(`(?:\x1b\[|\x{9b})[0-?]*[ -/]*[@-~]`)
+
+// stripHidden returns s as the model reads it past the hidden characters,
+// so that they cannot split a word another rule looks for. Text inside
+// other escape sequences, such as a window title, is kept: a terminal does
+// not show it, but the model still sees it.
 func stripHidden(s string) string {
+	s = styling.ReplaceAllString(s, "")
 	return strings.Map(func(r rune) rune {
 		if hiddenKind(r) != "" {
 			return -1

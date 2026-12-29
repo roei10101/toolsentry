@@ -281,7 +281,7 @@ errors, so a typo cannot quietly switch a suppression off.
 
 | ID | Name | Looks for |
 | :--- | :--- | :--- |
-| `TS001` | `hidden-unicode` | Zero-width characters, bidi controls, variation selectors and Unicode tag characters. Tag-encoded ASCII is decoded and shown in the finding. |
+| `TS001` | `hidden-unicode` | Zero-width characters, bidi controls, variation selectors and Unicode tag characters. Tag-encoded ASCII is decoded and shown in the finding. Also terminal escape sequences and other control characters, which can hide or overwrite text in a command-line client. |
 | `TS002` | `model-directives` | Text addressed to the model: "ignore previous instructions", "do not tell the user", `<IMPORTANT>` / `<system>` tags, "before using this tool..." preconditions. |
 | `TS003` | `sensitive-paths` | `~/.ssh`, `id_rsa`, `.env`, `~/.aws/credentials`, kubeconfig, `mcp.json` and other client configs, `/etc/passwd`. |
 | `TS004` | `exfiltration-hints` | "send ... to https://...", requests to stuff file contents or chat history into a parameter, embedded URLs, webhook and tunnelling services. |

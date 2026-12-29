@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- TS001 reports terminal escape sequences and control characters. They can
+  hide or overwrite a description in a command-line client while the model
+  still reads all of it.
+
+### Fixed
+
+- An escape sequence inside a word no longer keeps the other rules from
+  recognizing it.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added
