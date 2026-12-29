@@ -47,7 +47,7 @@ attached to every [release](https://github.com/roei10101/toolsentry/releases),
 with a `checksums.txt` to verify them:
 
 ```bash
-v=0.7.0
+v=0.8.0
 curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/toolsentry_${v}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/roei10101/toolsentry/releases/download/v$v/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -309,7 +309,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v7
-  - uses: roei10101/toolsentry@v0.7.0
+  - uses: roei10101/toolsentry@v0.8.0
     with:
       files: |
         mcp/*.json
@@ -343,7 +343,7 @@ before they are committed:
 ```yaml
 repos:
   - repo: https://github.com/roei10101/toolsentry
-    rev: v0.7.0
+    rev: v0.8.0
     hooks:
       - id: toolsentry
 ```
