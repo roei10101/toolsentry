@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/pin"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
@@ -34,10 +35,12 @@ import (
 // FileName is the config file looked up in the working directory.
 const FileName = ".toolsentry.json"
 
-// Suppression waives findings for one tool, one rule, or one rule in one
-// tool. At least one of Tool and Rule must be set.
+// Suppression waives findings for one tool or prompt, one rule, or one rule
+// in one tool or prompt. At least one of the three must be set, and not both
+// Tool and Prompt.
 type Suppression struct {
 	Tool   string `json:"tool,omitempty"`
+	Prompt string `json:"prompt,omitempty"`
 	Rule   string `json:"rule,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
@@ -116,8 +119,11 @@ func (c *Config) validate() error {
 	}
 	for i := range c.Suppress {
 		s := &c.Suppress[i]
-		if s.Tool == "" && s.Rule == "" {
-			return fmt.Errorf("suppress[%d]: set tool, rule or both", i)
+		if s.Tool == "" && s.Prompt == "" && s.Rule == "" {
+			return fmt.Errorf("suppress[%d]: set tool or prompt, rule or both", i)
+		}
+		if s.Tool != "" && s.Prompt != "" {
+			return fmt.Errorf("suppress[%d]: tool and prompt cannot be combined", i)
 		}
 		if s.Rule != "" {
 			id, ok := ids[s.Rule]
@@ -150,12 +156,25 @@ func (c *Config) Adjust(f *scan.Finding) {
 		f.Severity = s
 	}
 	for _, s := range c.Suppress {
-		if (s.Tool == "" || s.Tool == f.Tool) && (s.Rule == "" || s.Rule == f.RuleID) {
+		if s.covers(f) && (s.Rule == "" || s.Rule == f.RuleID) {
 			f.Suppressed = true
 			f.Justification = s.Reason
 			return
 		}
 	}
+}
+
+// covers reports whether s applies to the tool or prompt of f. The two are
+// named separately: waiving a finding in a tool must not hide one in a
+// prompt that has the same name.
+func (s Suppression) covers(f *scan.Finding) bool {
+	switch {
+	case s.Tool != "":
+		return f.Kind == "" && s.Tool == f.Tool
+	case s.Prompt != "":
+		return f.Kind == manifest.KindPrompt && s.Prompt == f.Tool
+	}
+	return true
 }
 
 func checkAllowEntry(a string) error {
