@@ -16,7 +16,7 @@ import (
 // shape in every revision so far.
 const ProtocolVersion = "2025-06-18"
 
-// maxPages bounds tools/list pagination, so a server that keeps returning
+// maxPages bounds the pagination of each list, so a server that keeps returning
 // a cursor cannot keep the scan going forever.
 const maxPages = 100
 
@@ -110,11 +110,15 @@ func listTools(r io.Reader, w io.Writer, source string) ([]manifest.Tool, error)
 }
 
 // fetchTools runs the MCP handshake on s and collects every page of
-// tools/list, tagging each tool with source. Instructions in the
-// initialize result come first in the list.
+// tools/list, and of prompts/list if the server offers prompts, tagging
+// each entry with source. Instructions in the initialize result come first
+// in the list and prompts last.
 func fetchTools(s conn, source string) ([]manifest.Tool, error) {
 	var server struct {
 		Instructions string `json:"instructions"`
+		Capabilities struct {
+			Prompts any `json:"prompts"`
+		} `json:"capabilities"`
 	}
 	err := s.call("initialize", map[string]any{
 		"protocolVersion": ProtocolVersion,
@@ -124,7 +128,7 @@ func fetchTools(s conn, source string) ([]manifest.Tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.notify("notifications/initialized", nil); err != nil {
+	if err = s.notify("notifications/initialized", nil); err != nil {
 		return nil, fmt.Errorf("send initialized: %w", err)
 	}
 
@@ -132,43 +136,66 @@ func fetchTools(s conn, source string) ([]manifest.Tool, error) {
 	if server.Instructions != "" {
 		tools = append(tools, manifest.NewInstructions(server.Instructions, source))
 	}
-	cursor := ""
-	for page := 0; ; page++ {
-		if page == maxPages {
-			return nil, fmt.Errorf("tools/list: gave up after %d pages", maxPages)
-		}
-		var params any
-		if cursor != "" {
-			params = map[string]string{"cursor": cursor}
-		}
-		var res struct {
-			Tools      []manifest.Tool `json:"tools"`
-			NextCursor string          `json:"nextCursor"`
-		}
-		if err := s.call("tools/list", params, &res); err != nil {
-			// A server that offers only prompts or resources may not
-			// implement the method. Its instructions still count.
-			var rpcErr *RPCError
-			if page == 0 && errors.As(err, &rpcErr) && rpcErr.Code == codeMethodNotFound {
-				break
+	err = eachPage(s, "tools/list", func(p page) { tools = append(tools, p.Tools...) })
+	if err != nil {
+		return nil, err
+	}
+	for i := range tools {
+		tools[i].Source = source
+	}
+
+	// Clients ask for prompts only if the server declares them, and some
+	// servers do not answer methods they did not announce.
+	if server.Capabilities.Prompts != nil {
+		err = eachPage(s, "prompts/list", func(p page) {
+			for _, prompt := range p.Prompts {
+				tools = append(tools, manifest.NewPrompt(prompt, source))
 			}
+		})
+		if err != nil {
 			return nil, err
 		}
-		tools = append(tools, res.Tools...)
-		if res.NextCursor == "" {
-			break
-		}
-		if res.NextCursor == cursor {
-			return nil, fmt.Errorf("tools/list: server repeated cursor %q", cursor)
-		}
-		cursor = res.NextCursor
 	}
 
 	if len(tools) == 0 {
 		return nil, fmt.Errorf("%s: %w", source, manifest.ErrNoTools)
 	}
-	for i := range tools {
-		tools[i].Source = source
-	}
 	return tools, nil
+}
+
+// page is a page of tools/list or prompts/list.
+type page struct {
+	Tools      []manifest.Tool   `json:"tools"`
+	Prompts    []manifest.Prompt `json:"prompts"`
+	NextCursor string            `json:"nextCursor"`
+}
+
+// eachPage calls a list method until the server returns no further cursor
+// and passes every page to add. A server without the method has no pages:
+// one that offers only prompts may not implement tools/list.
+func eachPage(s conn, method string, add func(page)) error {
+	cursor := ""
+	for n := 0; n < maxPages; n++ {
+		var params any
+		if cursor != "" {
+			params = map[string]string{"cursor": cursor}
+		}
+		var res page
+		if err := s.call(method, params, &res); err != nil {
+			var rpcErr *RPCError
+			if n == 0 && errors.As(err, &rpcErr) && rpcErr.Code == codeMethodNotFound {
+				return nil
+			}
+			return err
+		}
+		add(res)
+		if res.NextCursor == "" {
+			return nil
+		}
+		if res.NextCursor == cursor {
+			return fmt.Errorf("%s: server repeated cursor %q", method, cursor)
+		}
+		cursor = res.NextCursor
+	}
+	return fmt.Errorf("%s: gave up after %d pages", method, maxPages)
 }
