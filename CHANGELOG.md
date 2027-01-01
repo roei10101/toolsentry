@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still reads all of it.
 - TS006 decodes base64 and hex in descriptions and reports text that a
   reviewer would only see as noise.
+- Prompts are scanned as well: `-exec`, `-url` and `-servers` read
+  `prompts/list` from servers that declare prompts, and files may hold a
+  `prompts` array. They are pinned with `-write-pins`, so the first scan
+  with an older pin file reports them as not pinned (medium), and waived with
+  `"prompt"` in the config file.
 
 ### Fixed
 

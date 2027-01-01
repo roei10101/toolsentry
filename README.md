@@ -101,6 +101,8 @@ Input can be any of the shapes MCP tooling produces:
 - a full JSON-RPC response: `{"jsonrpc": "2.0", "result": {"tools": [...]}}`
 - an `initialize` result, for its `instructions`, alone or merged with the
   tool list: `{"instructions": "...", "tools": [...]}`
+- a `prompts/list` result, alone or merged with the tool list:
+  `{"prompts": [...], "tools": [...]}`
 
 Every model-visible string is scanned: the tool name, title and description,
 plus every `title` and `description` nested in the input schema. Parameter
@@ -120,6 +122,21 @@ actions and pseudo-system tags still do, as do the rules for hidden text,
 credential files and exfiltration. TS005 reports instructions that name a
 tool of another server in the same scan. To waive a finding in the config
 file, use `"tool": "(server instructions)"`.
+
+### Prompts
+
+Servers can also offer prompt templates, which clients list as commands for
+the user and some of them also show to the model. If a live server declares
+prompts, `prompts/list` is read after `tools/list`. The name, title and
+description of each prompt are scanned, and the titles and descriptions of
+its arguments. Findings are listed under `prompt "<name>"` and have
+`"kind": "prompt"` in JSON.
+
+All content rules apply. TS005 treats a prompt like server instructions:
+naming the server's own tools is fine, naming a tool of another server is
+reported. The messages a prompt expands to are **not** scanned. A client only
+gets them from `prompts/get` once the arguments are filled in, and they can
+differ from one call to the next.
 
 ### Line numbers
 
@@ -142,7 +159,7 @@ toolsentry -format json servers/*.json > findings.json
 ### Scanning a live server
 
 `-exec` starts a server that speaks MCP over stdio, runs the `initialize`
-handshake, collects every page of `tools/list` and stops the server again.
+handshake, collects every page of `tools/list` and `prompts/list` and stops the server again.
 Everything after `--` is the server command, exactly as it would appear in
 a client's `mcp.json`:
 
@@ -230,7 +247,9 @@ input schema and annotations; key order and whitespace in the schema don't
 count. A server that only flips `readOnlyHint` to get a tool auto-approved
 still shows up as drift. The server's instructions are pinned as well; pin
 files written before v0.7.0 lack them, so the first scan with one reports
-them as not pinned (medium) until the pins are updated. With
+them as not pinned (medium) until the pins are updated. The same goes for
+prompts, which are pinned with their arguments and are missing from pin
+files written by v0.8.0 or earlier. With
 `-pins`, rule TS007 reports a changed tool as **high** and a tool missing
 from the pin file as **medium**. Removed tools are not reported. After
 reviewing a change, pass both flags with the same file to report the drift
@@ -249,6 +268,7 @@ A `.toolsentry.json` in the working directory (or the file passed with
   "suppress": [
     { "tool": "get_docs", "rule": "TS004", "reason": "links to our own docs site" },
     { "tool": "legacy_export" },
+    { "prompt": "release_notes", "rule": "TS003" },
     { "rule": "obfuscated-text" }
   ]
 }
@@ -260,7 +280,8 @@ A `.toolsentry.json` in the working directory (or the file passed with
   reported, whatever the host.
 - `severity`: override a rule's severity (`low`, `medium`, `high`). The
   override applies before `-min-severity` and `-fail-on`.
-- `suppress`: waive findings for a tool, a rule, or a rule in one tool.
+- `suppress`: waive findings for a tool or a prompt, a rule, or a rule in
+  one tool or prompt. `tool` does not cover a prompt of the same name.
   Suppressed findings do not fail the run and are left out of the text
   report (the summary still counts them). JSON keeps them with
   `"suppressed": true` and the reason, and SARIF marks them as
@@ -366,8 +387,8 @@ Project layout:
 
 ```text
 cmd/toolsentry/         CLI entry point and flag handling
-internal/manifest/      parsing tool lists and extracting model-visible text
-internal/live/          fetching tools/list from a running server over stdio or HTTP
+internal/manifest/      parsing tool and prompt lists and extracting model-visible text
+internal/live/          fetching tools and prompts from a running server over stdio or HTTP
 internal/clientconfig/  reading the server list of an MCP client's config
 internal/scan/          rule engine and the built-in rules
 internal/report/        text, JSON, SARIF and Markdown renderers
