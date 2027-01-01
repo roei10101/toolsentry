@@ -40,22 +40,28 @@ func (t Tool) Line(path string) int {
 	}
 }
 
-// indexLines finds the tool list in data the same way Parse does and
-// returns one index per tool, and the line of the server instructions or 0
-// if there are none. Line numbers are a convenience on top of a
-// document that already parsed, so on anything unexpected it returns what
-// it has instead of an error.
-func indexLines(data []byte) (tools []lineIndex, instructions int) {
+// documentLines locates everything Parse takes from a document: one index
+// per tool and per prompt, and the line of the server instructions, or 0 if
+// there are none.
+type documentLines struct {
+	tools, prompts []lineIndex
+	instructions   int
+}
+
+// indexLines finds the lists in data the same way Parse does. Line numbers
+// are a convenience on top of a document that already parsed, so on
+// anything unexpected it returns what it has instead of an error.
+func indexLines(data []byte) documentLines {
 	w := &lineWalker{data: data, dec: json.NewDecoder(bytes.NewReader(data)), line: 1}
 	w.dec.UseNumber()
 	tok, _ := w.next()
 	switch tok {
 	case json.Delim('['):
-		return w.tools(), 0
+		return documentLines{tools: w.list()}
 	case json.Delim('{'):
 		return w.document()
 	}
-	return nil, 0
+	return documentLines{}
 }
 
 // lineWalker reads JSON tokens and keeps track of the line each one
@@ -84,44 +90,51 @@ func (w *lineWalker) next() (json.Token, int) {
 	return tok, w.line
 }
 
-// document reads the members of the top-level object. "tools" and
-// "instructions" there win over those inside "result", as in Parse.
-func (w *lineWalker) document() (tools []lineIndex, instructions int) {
-	var nested []lineIndex
-	var nestedInstructions int
+// document reads the members of the top-level object. What is found there
+// wins over the same key inside "result", as in Parse.
+func (w *lineWalker) document() documentLines {
+	var nested documentLines
+	top := w.members(func(key, tok json.Token) bool {
+		if key != "result" || tok != json.Delim('{') {
+			return false
+		}
+		nested = w.members(nil)
+		return true
+	})
+	if top.tools == nil {
+		top.tools = nested.tools
+	}
+	if top.prompts == nil {
+		top.prompts = nested.prompts
+	}
+	if top.instructions == 0 {
+		top.instructions = nested.instructions
+	}
+	return top
+}
+
+// members reads the rest of an object whose opening brace was consumed.
+// A non-nil other is offered the members that are not part of
+// documentLines, and returns whether it read the value.
+func (w *lineWalker) members(other func(key, tok json.Token) bool) documentLines {
+	var out documentLines
 	for w.dec.More() {
 		key, _ := w.next()
 		tok, line := w.next()
 		switch {
 		case key == "tools" && tok == json.Delim('['):
-			tools = w.tools()
+			out.tools = w.list()
+		case key == "prompts" && tok == json.Delim('['):
+			out.prompts = w.list()
 		case key == "instructions" && isText(tok):
-			instructions = line
-		case key == "result" && tok == json.Delim('{'):
-			for w.dec.More() {
-				inner, _ := w.next()
-				innerTok, innerLine := w.next()
-				if inner == "tools" && innerTok == json.Delim('[') {
-					nested = w.tools()
-					continue
-				}
-				if inner == "instructions" && isText(innerTok) {
-					nestedInstructions = innerLine
-				}
-				w.value(innerTok, innerLine, "", maxLineDepth, nil)
-			}
-			w.next() // closing brace
+			out.instructions = line
+		case other != nil && other(key, tok):
 		default:
 			w.value(tok, line, "", maxLineDepth, nil)
 		}
 	}
-	if tools == nil {
-		tools = nested
-	}
-	if instructions == 0 {
-		instructions = nestedInstructions
-	}
-	return tools, instructions
+	w.next() // closing brace
+	return out
 }
 
 // isText reports whether tok is a non-empty string.
@@ -130,8 +143,8 @@ func isText(tok json.Token) bool {
 	return ok && s != ""
 }
 
-// tools reads the rest of a tool list whose opening bracket was consumed.
-func (w *lineWalker) tools() []lineIndex {
+// list reads the rest of a list of tools or prompts whose opening bracket was consumed.
+func (w *lineWalker) list() []lineIndex {
 	out := []lineIndex{}
 	for w.dec.More() {
 		tok, line := w.next()

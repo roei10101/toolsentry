@@ -18,8 +18,14 @@ type Tool struct {
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
 	Annotations *Annotations    `json:"annotations,omitempty"`
 
-	// Instructions is only set on the entry NewInstructions returns, and
-	// is never read from a tool definition.
+	// Kind is empty for a tool. Like the fields below it is never read from
+	// a tool definition, so a tool cannot pass itself off as something else.
+	Kind Kind `json:"-"`
+
+	// Arguments is only set on prompts; see NewPrompt.
+	Arguments []Argument `json:"-"`
+
+	// Instructions is only set on the entry NewInstructions returns.
 	Instructions string `json:"-"`
 
 	// Source is the file (or "-" for stdin) the tool was loaded from.
@@ -61,15 +67,15 @@ func (t Tool) IsInstructions() bool { return t.Instructions != "" }
 func CountTools(list []Tool) int {
 	n := 0
 	for _, t := range list {
-		if !t.IsInstructions() {
+		if !t.IsInstructions() && !t.IsPrompt() {
 			n++
 		}
 	}
 	return n
 }
 
-// ErrNoTools is returned when the input parses but holds neither tools
-// nor server instructions.
+// ErrNoTools is returned when the input parses but holds no tools, prompts
+// or server instructions.
 var ErrNoTools = errors.New("no tool definitions found")
 
 // Parse reads tool definitions from r. It accepts:
@@ -77,6 +83,9 @@ var ErrNoTools = errors.New("no tool definitions found")
 //   - a bare JSON array of tools
 //   - an object with a "tools" array (a tools/list result)
 //   - a JSON-RPC response whose "result" holds a "tools" array
+//
+// Either object may hold a "prompts" array, a prompts/list result, instead
+// of the tools or next to them. Prompts come last in the list.
 //
 // Either object may also hold the "instructions" string of an initialize
 // result, with or without tools. It becomes the first entry of the list.
@@ -92,6 +101,7 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 	}
 
 	var tools []Tool
+	var prompts []Prompt
 	var instructions string
 	switch data[0] {
 	case '[':
@@ -100,11 +110,13 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 		}
 	case '{':
 		var doc struct {
-			Tools        []Tool `json:"tools"`
-			Instructions any    `json:"instructions"`
+			Tools        []Tool          `json:"tools"`
+			Prompts      json.RawMessage `json:"prompts"`
+			Instructions any             `json:"instructions"`
 			Result       *struct {
-				Tools        []Tool `json:"tools"`
-				Instructions any    `json:"instructions"`
+				Tools        []Tool          `json:"tools"`
+				Prompts      json.RawMessage `json:"prompts"`
+				Instructions any             `json:"instructions"`
 			} `json:"result"`
 		}
 		if err := json.Unmarshal(data, &doc); err != nil {
@@ -113,6 +125,15 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 		tools = doc.Tools
 		if tools == nil && doc.Result != nil {
 			tools = doc.Result.Tools
+		}
+		rawPrompts := doc.Prompts
+		if !isList(rawPrompts) && doc.Result != nil {
+			rawPrompts = doc.Result.Prompts
+		}
+		if isList(rawPrompts) {
+			if err := json.Unmarshal(rawPrompts, &prompts); err != nil {
+				return nil, fmt.Errorf("parse %s: %w", source, err)
+			}
 		}
 		// Anything but a string is some other document's key, not an error.
 		instructions, _ = doc.Instructions.(string)
@@ -123,22 +144,33 @@ func Parse(r io.Reader, source string) ([]Tool, error) {
 		return nil, fmt.Errorf("parse %s: expected a JSON object or array", source)
 	}
 
-	if len(tools) == 0 && instructions == "" {
+	if len(tools) == 0 && len(prompts) == 0 && instructions == "" {
 		return nil, fmt.Errorf("%s: %w", source, ErrNoTools)
 	}
-	lines, instructionsLine := indexLines(raw)
+	lines := indexLines(raw)
 	for i := range tools {
 		tools[i].Source = source
 		// The counts differ only for documents with repeated or oddly
 		// cased keys; no line is better than one from another tool.
-		if len(lines) == len(tools) {
-			tools[i].lines = lines[i]
+		if len(lines.tools) == len(tools) {
+			tools[i].lines = lines.tools[i]
 		}
+	}
+	for i, p := range prompts {
+		entry := NewPrompt(p, source)
+		if len(lines.prompts) == len(prompts) {
+			entry.lines = lines.prompts[i]
+		}
+		tools = append(tools, entry)
 	}
 	if instructions != "" {
 		entry := NewInstructions(instructions, source)
-		entry.lines = lineIndex{"": instructionsLine}
+		entry.lines = lineIndex{"": lines.instructions}
 		tools = append([]Tool{entry}, tools...)
 	}
 	return tools, nil
 }
+
+// isList reports whether raw is a JSON array. "prompts" can also be some
+// other document's key, and then its value is none of Parse's business.
+func isList(raw json.RawMessage) bool { return len(raw) > 0 && raw[0] == '[' }

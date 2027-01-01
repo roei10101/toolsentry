@@ -16,7 +16,8 @@ type Field struct {
 // Fields returns every model-visible string of a tool: its name, title,
 // description, the title in its annotations, and the titles and
 // descriptions nested in its input schema.
-// Server instructions have that one text and nothing else.
+// A prompt has the titles and descriptions of its arguments instead of a
+// schema. Server instructions have that one text and nothing else.
 // The order is stable so reports are reproducible.
 func (t Tool) Fields() []Field {
 	if t.IsInstructions() {
@@ -31,6 +32,14 @@ func (t Tool) Fields() []Field {
 	}
 	if t.Annotations != nil && t.Annotations.Title != "" {
 		fields = append(fields, Field{Path: "annotations.title", Value: t.Annotations.Title})
+	}
+	for _, a := range t.Arguments {
+		if a.Title != "" {
+			fields = append(fields, Field{Path: "arguments[].title", Value: a.Title})
+		}
+		if a.Description != "" {
+			fields = append(fields, Field{Path: "arguments[].description", Value: a.Description})
+		}
 	}
 	if len(t.InputSchema) > 0 {
 		var schema any
