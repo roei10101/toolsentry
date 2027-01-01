@@ -25,7 +25,9 @@ func analyze(input string) string {
 	findings := scan.Run(tools, scan.All(), scan.Low)
 
 	var buf bytes.Buffer
-	if err := report.JSON(&buf, findings, report.Summary{Files: 1, Tools: manifest.CountTools(tools)}); err != nil {
+	if err := report.JSON(&buf, findings, report.Summary{
+		Files: 1, Tools: manifest.CountTools(tools), Prompts: manifest.CountPrompts(tools),
+	}); err != nil {
 		out, _ := json.Marshal(map[string]string{"error": err.Error()})
 		return string(out)
 	}

@@ -19,6 +19,7 @@ type Summary struct {
 	// Servers counts live servers scanned with -exec, -url or -servers.
 	Servers int `json:"servers,omitempty"`
 	Tools   int `json:"tools"`
+	Prompts int `json:"prompts,omitempty"`
 }
 
 // Text writes a human-readable report grouped by tool. Suppressed findings
@@ -32,7 +33,7 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 			suppressed++
 			continue
 		}
-		key := f.Source + "\x00" + f.Tool
+		key := f.Source + "\x00" + string(f.Kind) + "\x00" + f.Tool
 		if key != last {
 			if last != "" {
 				b.WriteString("\n")
@@ -63,8 +64,12 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 	if sum.Servers > 0 {
 		where = fmt.Sprintf("%d server(s)", sum.Servers)
 	}
-	fmt.Fprintf(&b, "Scanned %d tool(s) in %s: %d finding(s) (%d high, %d medium, %d low)",
-		sum.Tools, where, shown, counts[scan.High], counts[scan.Medium], counts[scan.Low])
+	what := fmt.Sprintf("%d tool(s)", sum.Tools)
+	if sum.Prompts > 0 {
+		what += fmt.Sprintf(" and %d prompt(s)", sum.Prompts)
+	}
+	fmt.Fprintf(&b, "Scanned %s in %s: %d finding(s) (%d high, %d medium, %d low)",
+		what, where, shown, counts[scan.High], counts[scan.Medium], counts[scan.Low])
 	if suppressed > 0 {
 		fmt.Fprintf(&b, ", %d suppressed", suppressed)
 	}
@@ -73,11 +78,14 @@ func Text(w io.Writer, findings []scan.Finding, sum Summary) error {
 	return err
 }
 
-// subject names what a finding is about: a tool, or the instructions of
-// the server itself.
+// subject names what a finding is about: a tool, a prompt, or the
+// instructions of the server itself.
 func subject(f scan.Finding) string {
 	if isInstructions(f) {
 		return "server instructions"
+	}
+	if f.Kind == manifest.KindPrompt {
+		return "prompt " + strconv.Quote(f.Tool)
 	}
 	return "tool " + strconv.Quote(f.Tool)
 }
@@ -85,7 +93,7 @@ func subject(f scan.Finding) string {
 // isInstructions checks the field as well as the name, since a server can
 // call a real tool anything it likes.
 func isInstructions(f scan.Finding) bool {
-	return f.Tool == manifest.InstructionsName && f.Field == "instructions"
+	return f.Kind == "" && f.Tool == manifest.InstructionsName && f.Field == "instructions"
 }
 
 // printable escapes control and format characters so that text taken from a

@@ -31,12 +31,12 @@ func (Shadowing) Description() string {
 func (r Shadowing) Check(all []manifest.Tool) []Finding {
 	var out []Finding
 
-	// Instructions have no name that could collide with a tool's; only
-	// their text is checked.
-	var tools, instructions []manifest.Tool
+	// Instructions have no name that could collide with a tool's, and a
+	// prompt is not called by the model; only their text is checked.
+	var tools, others []manifest.Tool
 	for _, t := range all {
-		if t.IsInstructions() {
-			instructions = append(instructions, t)
+		if t.IsInstructions() || t.IsPrompt() {
+			others = append(others, t)
 		} else {
 			tools = append(tools, t)
 		}
@@ -107,15 +107,16 @@ func (r Shadowing) Check(all []manifest.Tool) []Finding {
 			}
 		}
 	}
-	return append(out, r.instructions(instructions, tools, patterns)...)
+	return append(out, r.crossServer(others, tools, patterns)...)
 }
 
-// instructions reports server instructions that name a tool of another
-// server. Explaining how to use the server's own tools is what they are
-// for, so a name the server also defines itself is not reported.
-func (r Shadowing) instructions(list, tools []manifest.Tool, patterns []*regexp.Regexp) []Finding {
+// crossServer reports server instructions and prompts that name a tool of
+// another server. Explaining how to use the server's own tools is what they
+// are for, so a name the server also defines itself is not reported.
+func (r Shadowing) crossServer(list, tools []manifest.Tool, patterns []*regexp.Regexp) []Finding {
 	var out []Finding
 	for _, in := range list {
+		fields := in.Fields()
 		done := map[string]bool{}
 		for _, t := range tools {
 			if t.Source == in.Source {
@@ -128,16 +129,19 @@ func (r Shadowing) instructions(list, tools []manifest.Tool, patterns []*regexp.
 				continue
 			}
 			done[key] = true
-			loc := patterns[i].FindStringIndex(in.Instructions)
-			if loc == nil {
-				continue
+			for _, f := range fields {
+				loc := patterns[i].FindStringIndex(f.Value)
+				if f.Path == "name" || loc == nil {
+					continue
+				}
+				out = append(out, Finding{
+					RuleID: r.ID(), Severity: Medium,
+					Kind: in.Kind, Tool: in.Name, Field: f.Path, Source: in.Source, Line: in.Line(f.Path),
+					Message: fmt.Sprintf("references tool %q of another server (%s)", t.Name, t.Source),
+					Excerpt: excerpt(f.Value, loc[0], 80),
+				})
+				break
 			}
-			out = append(out, Finding{
-				RuleID: r.ID(), Severity: Medium,
-				Tool: in.Name, Field: "instructions", Source: in.Source, Line: in.Line("instructions"),
-				Message: fmt.Sprintf("references tool %q of another server (%s)", t.Name, t.Source),
-				Excerpt: excerpt(in.Instructions, loc[0], 80),
-			})
 		}
 	}
 	return out

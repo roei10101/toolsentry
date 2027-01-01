@@ -70,8 +70,9 @@ function renderFindings(findings) {
   }
   const byTool = new Map();
   for (const f of findings) {
-    if (!byTool.has(f.tool)) byTool.set(f.tool, []);
-    byTool.get(f.tool).push(f);
+    const name = f.kind ? f.kind + " " + f.tool : f.tool;
+    if (!byTool.has(name)) byTool.set(name, []);
+    byTool.get(name).push(f);
   }
   for (const [tool, items] of byTool) {
     const label = items.length === 1 ? "1 finding" : items.length + " findings";

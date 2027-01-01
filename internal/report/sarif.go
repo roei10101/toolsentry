@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
 
@@ -121,8 +122,11 @@ func SARIF(w io.Writer, findings []scan.Finding, rules []scan.Rule, version stri
 	results := make([]sarifResult, 0, len(findings))
 	for _, f := range findings {
 		msg := "Tool " + quote(f.Tool) + ", " + f.Field + ": " + f.Message
-		if isInstructions(f) {
+		switch {
+		case isInstructions(f):
 			msg = "Server instructions: " + f.Message
+		case f.Kind == manifest.KindPrompt:
+			msg = "Prompt " + quote(f.Tool) + ", " + f.Field + ": " + f.Message
 		}
 		if f.Excerpt != "" {
 			msg += " (" + f.Excerpt + ")"

@@ -49,9 +49,12 @@ func ParseSeverity(s string) (Severity, error) {
 type Finding struct {
 	RuleID   string   `json:"rule"`
 	Severity Severity `json:"-"`
-	Tool     string   `json:"tool"`
-	Field    string   `json:"field"`
-	Source   string   `json:"source"`
+	// Kind is empty for a finding in a tool or in server instructions, and
+	// "prompt" when Tool is the name of a prompt.
+	Kind   manifest.Kind `json:"kind,omitempty"`
+	Tool   string        `json:"tool"`
+	Field  string        `json:"field"`
+	Source string        `json:"source"`
 	// Line is where Field is in Source, counted from 1. It is 0 when the
 	// tool did not come from a file.
 	Line    int    `json:"line,omitempty"`
@@ -101,6 +104,9 @@ func RunWith(tools []manifest.Tool, rules []Rule, floor Severity, adjust func(*F
 		}
 		if a.Tool != b.Tool {
 			return a.Tool < b.Tool
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
 		}
 		if a.Severity != b.Severity {
 			return a.Severity > b.Severity

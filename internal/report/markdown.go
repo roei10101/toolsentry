@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/roei10101/toolsentry/internal/manifest"
 	"github.com/roei10101/toolsentry/internal/scan"
 )
 
@@ -32,7 +33,11 @@ func Markdown(w io.Writer, findings []scan.Finding, sum Summary) error {
 	if sum.Servers > 0 {
 		where = plural(sum.Servers, "server")
 	}
-	fmt.Fprintf(&b, "Scanned %s in %s.", plural(sum.Tools, "tool"), where)
+	what := plural(sum.Tools, "tool")
+	if sum.Prompts > 0 {
+		what += " and " + plural(sum.Prompts, "prompt")
+	}
+	fmt.Fprintf(&b, "Scanned %s in %s.", what, where)
 	if suppressed := len(findings) - len(shown); suppressed > 0 {
 		fmt.Fprintf(&b, " %s suppressed by the config file.", plural(suppressed, "finding"))
 	}
@@ -61,7 +66,11 @@ func location(f scan.Finding) string {
 	if isInstructions(f) {
 		return codeCell(source) + "<br>server instructions"
 	}
-	return codeCell(source) + "<br>" + codeCell(f.Tool) + " " + codeCell(f.Field)
+	source = codeCell(source) + "<br>"
+	if f.Kind == manifest.KindPrompt {
+		source += "prompt "
+	}
+	return source + codeCell(f.Tool) + " " + codeCell(f.Field)
 }
 
 // describe is the content of the "Finding" cell.

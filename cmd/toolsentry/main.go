@@ -43,8 +43,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	output := fs.String("o", "", "write the report to this file instead of stdout")
 	disable := fs.String("disable", "", "comma-separated rule IDs or names to skip")
 	configPath := fs.String("config", "", "config file (default: "+config.FileName+" in the working directory, if present)")
-	execServer := fs.Bool("exec", false, "start the MCP server given after -- and scan the tools it lists over stdio")
-	serverURL := fs.String("url", "", "scan the tools listed by the MCP server at this HTTP endpoint")
+	execServer := fs.Bool("exec", false, "start the MCP server given after -- and scan the tools and prompts it lists over stdio")
+	serverURL := fs.String("url", "", "scan the tools and prompts listed by the MCP server at this HTTP endpoint")
 	header := http.Header{}
 	fs.Func("header", "with -url, add an HTTP header to every request, as 'Name: value' (repeatable)", func(v string) error {
 		name, value, ok := strings.Cut(v, ":")
@@ -169,7 +169,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	findings := scan.RunWith(tools, rules, floor, cfg.Adjust)
-	sum.Tools = manifest.CountTools(tools)
+	sum.Tools, sum.Prompts = manifest.CountTools(tools), manifest.CountPrompts(tools)
 
 	w := stdout
 	var outFile *os.File
