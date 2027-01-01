@@ -7,9 +7,8 @@ import (
 
 // Drift is rule TS007. It only runs when a pin file is given, and reports
 // tools whose definition no longer matches their pin (high) and tools that
-// were not pinned at all (medium). Server instructions are compared the
-// same way. Tools that disappeared are not
-// reported: a server that offers less cannot poison anything new.
+// were not pinned at all (medium). Prompts and server instructions are
+// compared the same way. Tools that disappeared are not reported: a server that offers less cannot poison anything new.
 type Drift struct {
 	Pins *File
 }
@@ -34,22 +33,27 @@ func (r Drift) Check(tools []manifest.Tool) []scan.Finding {
 			out = append(out, r.checkInstructions(t)...)
 			continue
 		}
-		if seen[t.Name] {
+		what, pins := "tool", r.Pins.Tools
+		if t.IsPrompt() {
+			what, pins = "prompt", r.Pins.Prompts
+		}
+		key := what + " " + t.Name
+		if seen[key] {
 			continue
 		}
-		seen[t.Name] = true
-		f := scan.Finding{RuleID: r.ID(), Tool: t.Name, Field: "definition", Source: t.Source, Line: t.Line("definition")}
-		pinned, ok := r.Pins.Tools[t.Name]
+		seen[key] = true
+		f := scan.Finding{RuleID: r.ID(), Kind: t.Kind, Tool: t.Name, Field: "definition", Source: t.Source, Line: t.Line("definition")}
+		pinned, ok := pins[t.Name]
 		if !ok {
 			f.Severity = scan.Medium
-			f.Message = "tool is not in the pin file; review it and update the pins"
+			f.Message = what + " is not in the pin file; review it and update the pins"
 			out = append(out, f)
 			continue
 		}
 		h, err := Hash(t)
 		if err != nil {
 			f.Severity = scan.High
-			f.Message = "tool cannot be fingerprinted: " + err.Error()
+			f.Message = what + " cannot be fingerprinted: " + err.Error()
 			out = append(out, f)
 			continue
 		}

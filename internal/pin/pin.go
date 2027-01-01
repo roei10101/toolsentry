@@ -24,12 +24,13 @@ import (
 // versions so a change to the hashing scheme can never pass silently.
 const FormatVersion = 1
 
-// File is the on-disk pin file: tool name to fingerprint, and the
-// fingerprints of the server instructions seen in the same scan.
+// File is the on-disk pin file: tool name to fingerprint, the same for
+// prompts, and the fingerprints of the server instructions seen in the same scan.
 // Instructions have no name to key them by, so they are a set.
 type File struct {
 	Version      int               `json:"version"`
 	Tools        map[string]string `json:"tools"`
+	Prompts      map[string]string `json:"prompts,omitempty"`
 	Instructions []string          `json:"instructions,omitempty"`
 }
 
@@ -47,7 +48,12 @@ func hashInstructions(text string) string {
 // Annotations are left out of the hashed object when the tool has none, so
 // pins written before they were hashed stay valid for such tools. A server
 // that later adds readOnlyHint to get a tool auto-approved changes the hash.
+//
+// A prompt is hashed as everything prompts/list says about it.
 func Hash(t manifest.Tool) (string, error) {
+	if t.IsPrompt() {
+		return hashPrompt(t)
+	}
 	var schema any
 	if len(bytes.TrimSpace(t.InputSchema)) > 0 {
 		if err := json.Unmarshal(t.InputSchema, &schema); err != nil {
@@ -72,8 +78,20 @@ func Hash(t manifest.Tool) (string, error) {
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
-// FromTools pins every tool. Tools are keyed by name, which is what a
-// client uses to call them; if two sources define the same name the first
+// hashPrompt fingerprints everything prompts/list says about a prompt.
+func hashPrompt(t manifest.Tool) (string, error) {
+	canonical, err := json.Marshal(manifest.Prompt{
+		Name: t.Name, Title: t.Title, Description: t.Description, Arguments: t.Arguments,
+	})
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+// FromTools pins every tool and prompt. Both are keyed by name, which is what a
+// client uses to ask for them; if two sources define the same name the first
 // one wins (TS005 reports the duplicate itself).
 func FromTools(tools []manifest.Tool) (*File, error) {
 	f := &File{Version: FormatVersion, Tools: make(map[string]string, len(tools))}
@@ -82,14 +100,21 @@ func FromTools(tools []manifest.Tool) (*File, error) {
 			f.Instructions = append(f.Instructions, hashInstructions(t.Instructions))
 			continue
 		}
-		if _, seen := f.Tools[t.Name]; seen {
+		pins := f.Tools
+		if t.IsPrompt() {
+			if f.Prompts == nil {
+				f.Prompts = map[string]string{}
+			}
+			pins = f.Prompts
+		}
+		if _, seen := pins[t.Name]; seen {
 			continue
 		}
 		h, err := Hash(t)
 		if err != nil {
 			return nil, err
 		}
-		f.Tools[t.Name] = h
+		pins[t.Name] = h
 	}
 	sort.Strings(f.Instructions)
 	return f, nil
